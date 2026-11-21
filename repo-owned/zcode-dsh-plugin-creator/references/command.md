@@ -1,6 +1,6 @@
 # Command plugins (`/name` in the chat input)
 
-A command plugin registers a slash command on the `commands` service (the registry exported by `@deepseek-ai/dsh-commands`, composed into every profile through `@deepseek-ai/dsh-base`). Commands run with **no model turn**: typing `/name args` dispatches straight to your handler, and the web/tui UI renders the returned `CommandResult` directly. Use commands for deterministic, human-triggered actions — never for work the model should decide. Pinned: DSH 0.2.2-rc.1, Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
+A command plugin registers a slash command on the `commands` service (the registry exported by `@deepseek-ai/dsh-commands`, composed into every profile through `@deepseek-ai/dsh-base`). Commands run with **no model turn**: typing `/name args` dispatches straight to your handler, and the web/tui UI renders the returned `CommandResult` directly. Use commands for deterministic, human-triggered actions — never for work the model should decide. Target: DSH 0.2.2-rc.5 (verify each recipe at runtime), Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
 
 ## Type imports
 

@@ -9,7 +9,7 @@ a bundle works end to end.
 
 ## package.json template
 
-Derive every new bundle from this shape (proven against DSH 0.2.2-rc.1):
+Derive a command bundle from this shape; pin it to the installed target release:
 
 ```json
 {
@@ -39,7 +39,7 @@ Derive every new bundle from this shape (proven against DSH 0.2.2-rc.1):
     }
   },
   "engines": {
-    "dsh": "0.2.2-rc.1"
+    "dsh": "0.2.2-rc.5"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"
@@ -52,7 +52,7 @@ Derive every new bundle from this shape (proven against DSH 0.2.2-rc.1):
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-commands": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-commands": "0.2.2-rc.5",
     "typescript": "^5.7.3"
   }
 }
@@ -69,16 +69,17 @@ Field notes:
 - `dependencies` holds what the entry imports at runtime:
   `@deepseek-ai/schemastery` for plugin `Config` schemas. Add `zod` instead
   where a host type demands a zod schema (for example action-card kind
-  details). `devDependencies` carries the typings package for every service
-  you inject (`@deepseek-ai/dsh-commands`, `-tools`, `-skill`,
-  `-agent-preset-registry`, `-action-cards`, ...) — only list what you import.
+  details). A value import such as `defineTool` from `@deepseek-ai/dsh-tools`
+  must be a runtime dependency (or an explicitly supplied peer), not only a
+  devDependency. Put type-only service imports in devDependencies; include
+  their Context augmentation imports in TypeScript where the service is used.
 
 ## Version pinning rule
 
-Query the installed release (`dsh --version`, e.g. `0.2.2-rc.1`), then:
+Query the installed release (`dsh --version`, e.g. `0.2.2-rc.5`), then:
 
-- Set `engines.dsh` to that EXACT version (`"0.2.2-rc.1"`, no range).
-- Pin every `@deepseek-ai/dsh-*` devDependency to the same exact version.
+- Set `engines.dsh` to that EXACT version (`"0.2.2-rc.5"`, no range).
+- Pin every `@deepseek-ai/dsh-*` dependency and devDependency to the same exact version.
 - `@deepseek-ai/cordis` stays `~4.1.0`; `@deepseek-ai/schemastery` stays
   `~3.19.0` — these follow the host libraries, not the DSH release.
 - Node must be >= 24.9.0 (the release's own engine floor); build with `pnpm`.

@@ -1,6 +1,6 @@
 # Skill plugins (model-invocable instructions)
 
-Skills are instruction packages, not code the model runs. The `skills` registry (`ctx.skills` from `@deepseek-ai/dsh-skill`) merges provider catalogs, resolves the winning skill per name, and feeds the model-facing catalog plus the `skill` loader tool (`@deepseek-ai/dsh-tool-skill`); a loaded body is rendered as one canonical `<skill_content>` block. Contribute skills two ways: register a **provider** (a dynamic source such as directories) or **register a skill directly** (static, embedded in a plugin). Pinned: DSH 0.2.2-rc.1, Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
+Skills are instruction packages, not code the model runs. The `skills` registry (`ctx.skills` from `@deepseek-ai/dsh-skill`) merges provider catalogs, resolves the winning skill per name, and feeds the model-facing catalog plus the `skill` loader tool (`@deepseek-ai/dsh-tool-skill`); a loaded body is rendered as one canonical `<skill_content>` block. Contribute skills two ways: register a **provider** (a dynamic source such as directories) or **register a skill directly** (static, embedded in a plugin). Target: DSH 0.2.2-rc.5 (verify each recipe at runtime), Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
 
 ## Type imports
 
@@ -45,6 +45,7 @@ Shared `SkillSummary` fields (both candidate and definition inherit): `name`, `d
 
 ```ts
 import type { Context } from "@deepseek-ai/cordis";
+import type {} from "@deepseek-ai/dsh-skill";
 
 export const inject = ["skills"];
 export function apply(ctx: Context) {
@@ -69,6 +70,7 @@ Both methods return the Cordis effect disposer that unregisters. Every mutation 
 
 ```ts
 import type { Context } from "@deepseek-ai/cordis";
+import type {} from "@deepseek-ai/dsh-skill";
 
 const content = `# Rename a branch safely
 
@@ -91,9 +93,14 @@ export function apply(ctx: Context) {
 
 Omit `invocation` to permit both surfaces; omit `whenToUse` when the description alone routes well. The content string is the body the model receives verbatim inside `<skill_content>` — frontmatter-like headers belong in fields, not the body.
 
-## Template B — minimal directory provider
+## Provider sketch — directory-backed source
 
-Modeled on `@deepseek-ai/dsh-skill-filesystem` (the real implementation): the provider owns `list`/`get` over a directory, candidates carry a `locator` that `get` replays, and validation happens on both paths.
+This is a schematic illustration, not a complete strict-TypeScript template:
+it omits the frontmatter parser, Context import, and explicit method parameter
+types. Supply and test those pieces before building. Prefer the built-in
+filesystem provider when it meets the use case. The provider owns `list`/`get`
+over a directory, candidates carry a `locator` that `get` replays, and
+validation happens on both paths.
 
 ```ts
 import { readFile, readdir } from "node:fs/promises";

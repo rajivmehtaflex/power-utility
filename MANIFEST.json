@@ -1292,12 +1292,12 @@
       "source_path": "repo-owned/zcode-dsh-plugin-creator",
       "category": "software-development",
       "dest": "repo-owned/zcode-dsh-plugin-creator",
-      "description": "Create, build, install, and verify DeepSeek Harness (DSH) 0.2.x plugins \u2014 slash commands, model tools, skills, agent presets, and action cards \u2014 as installable dsh bundles. Covers the intake interview, Cordis package scaffolding (package.json dsh.bundle, cordis.patch.yml, TypeScript source), pinned builds, isolated installation into a dsh profile, and end-to-end runtime verification with a probe overlay. Use when the user asks to create, modify, install, or troubleshoot a DSH plugin, add a slash command or tool to dsh, write a Cordis plugin for dsh, or register a plugin bundle in a dsh profile. Triggers on dsh plugin, DSH plugin, dsh bundle, cordis.patch.yml, /command for dsh, dsh tool, dsh skill, agent preset, action card, dsh profile.",
+      "description": "Use when creating, modifying, installing, or troubleshooting DeepSeek Harness DSH plugins or bundles, including Cordis patches, slash commands, model tools, skills, agent presets, action cards, and DSH profiles.",
       "original_fields": {
         "license": "MIT",
-        "compatibility": "Requires the dsh CLI 0.2.2-rc.1 on PATH, Node.js >=24.9.0, and pnpm. Verification boots dsh profiles inside a temporary DSH_HOME; model-turn checks additionally require dsh credentials.",
+        "compatibility": "Targets dsh CLI 0.2.2-rc.5, Node.js >=24.9.0, and pnpm. Verification uses isolated temporary profiles; model-turn checks additionally require dsh credentials. Individual checks remain unqualified until exercised.",
         "metadata_author": "rajivmehtaflex",
-        "metadata_version": "0.1.0"
+        "metadata_version": "0.2.0"
       },
       "spec_compliant": true,
       "warnings": []

@@ -135,3 +135,52 @@ in the skill: `dsh plugin add/remove` manage the `dsh.profile.bundles` entry
 automatically; a patch-row `config:` override masks source-default changes;
 the action-cards stack ships outside the web template and needs both packages
 plus profile patch rows.
+
+## 2026-11-21 addendum — DSH rc.5 creator update
+
+`zcode-dsh-plugin-creator` v0.2.0 targets DSH 0.2.2-rc.5. The command and
+model-tool examples were built, installed, and probed in a disposable web
+profile: both had schema rows and unchanged diagnostics against a captured
+baseline; direct command-handler and structured tool-service results matched
+expected values. Rebuild/reinstall changed those results as expected; a broken
+package failed without altering the profile; removal cleared bundle entries,
+dependencies, and rows. The schema baseline contained four carrier errors and
+four warnings on this machine; it is not a portable expected count.
+
+A separate disposable fixture registered and loaded a skill, resolved a preset,
+and registered an action-card kind (including duplicate rejection). Reinstall,
+failed-install handling, and removal were exercised. The preset introduced a
+new carrier diagnostic, and the skill/action fixture did not provide a schema
+row; the action-card fixture also used an installed-tree zod path. Therefore
+preset and action-card schema and distribution packaging are not qualified by
+that probe. Live-agent command dispatch, model-driven tool and skill calls,
+preset selection, and action-card proposal and action were not exercised.
+No persistent DSH profiles or credentials were used.
+
+The static skill and action-card TypeScript examples compiled in an isolated
+strict NodeNext project against the installed rc.5 declarations when the
+plugin used the action-card package's zod 4.6.6. With a different top-level
+zod 4.6.7, the action-card example instead produced TS2589; this is a type
+check, not an action-card distribution or live-agent qualification. An
+ephemeral read-only Codex session read the copied skill and its verification
+reference from a disposable project skill directory; no persistent skill was
+installed by this check.
+
+The updated command probe in `references/verify.md` was also run as written:
+it returned the expected handler result with the bundle installed and failed
+within its bounded polling period after removal. Both runs used an OS-selected
+port and suppressed browser launch.
+
+Inspection of the installed rc.5 schema collector shows that its carrier
+walker accepts the native Cordis group/include implementations and reports
+other entry-group carriers as unrecognized. This explains the class of preset
+schema diagnostic; it does not establish that every such diagnostic is safe,
+or does it make the preset schema check pass.
+
+A second disposable fixture separately changed a preset and an action-card
+kind, rebuilt and reinstalled after each change, and observed the updated
+preset roster/document and kind registration. Both fixture rows had schema
+status and removal cleared both rows and the dependency. This fixture used
+absolute paths to installed zod and Schemastery plus TypeScript suppressions;
+it does not qualify portable packaging or strict type fidelity. Preset
+carrier diagnostics still require investigation for each generated plugin.

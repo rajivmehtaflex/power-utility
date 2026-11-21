@@ -2,13 +2,14 @@
 
 Never claim a DSH plugin works from static reading alone. Run this ladder —
 every step uses a throwaway profile under a temp `DSH_HOME`, so real user
-profiles stay untouched. Proven against DSH 0.2.2-rc.1, Node >= 24.9.0,
-pnpm 12.x. Related: `./bundle-anatomy.md`, `../SKILL.md`.
+profiles stay untouched. The earlier recipe was exercised on DSH 0.2.2-rc.1;
+for 0.2.2-rc.5 qualify each check independently. Related:
+`./bundle-anatomy.md`, `../SKILL.md`.
 
 ## 1. Preflight
 
 ```sh
-dsh --version        # must equal the pinned engines.dsh (0.2.2-rc.1)
+dsh --version        # must equal the plugin's exact engines.dsh
 node --version       # >= 24.9.0 (the release's own engine floor)
 pnpm --version
 ls ~/.dsh/profiles/  # or $DSH_HOME/profiles — which profiles exist
@@ -16,16 +17,36 @@ ls ~/.dsh/profiles/  # or $DSH_HOME/profiles — which profiles exist
 
 Also confirm the output directory is empty/absent and `lib/` was built.
 
-## 2. Isolated install (proven sequence)
+## 2. Isolated profile, baseline, then install
+
+Run these steps in a dedicated disposable shell; never overwrite an existing
+`DSH_HOME`. Record process IDs you start and terminate only those processes.
+Create the baseline after profile setup and any required host services, but
+before installing the plugin under test. For action cards, enable the two
+host services described below before the baseline. Treat schema command
+failures as evidence to inspect, not as an automatic pass or an instruction
+to ignore all failures.
 
 ```sh
-export DSH_HOME=/tmp/dsh-verify-home && mkdir -p "$DSH_HOME"   # fresh; real home untouched
-timeout 90 dsh --profile verify --from-default-profile web   # copy template, then boot; timeout kills it (exit 143 expected)
+VERIFY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dsh-verify.XXXXXXXX")" || exit 1
+readonly VERIFY_DIR
+export VERIFY_DIR
+trap 'test -n "${VERIFY_DIR:-}" && test -d "$VERIFY_DIR" && rm -rf -- "$VERIFY_DIR"' EXIT
+export DSH_HOME="$VERIFY_DIR/home"
+mkdir -p "$DSH_HOME"
+dsh --profile verify --from-default-profile web --dump-config
+# Capture BEFORE adding the plugin under test; inspect stderr and exit status.
+if dsh --profile verify --dump-config-schema > "$VERIFY_DIR/schema-without.json" 2> "$VERIFY_DIR/schema-without.err"; then
+  schema_without_status=0
+else
+  schema_without_status=$?
+fi
 dsh plugin --profile verify add file:/abs/path/to/your-plugin
 ```
 
-- `--from-default-profile web` CREATES the profile from the shipped template
-  and then BOOTS the web app — always wrap it in `timeout`. Fresh bundles:
+- `--from-default-profile web --dump-config` creates the profile and prints
+  its composition without serving the web app. Inspect output and confirm the
+  profile exists. Fresh bundles historically:
   `["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app"]`; `cordis.yml` is
   an empty list (`[]`).
 - `dsh plugin add file:` forwards verbatim to pnpm in the profile directory;
@@ -42,23 +63,27 @@ dsh plugin --profile verify add file:/abs/path/to/your-plugin
 dsh --profile verify --dump-config | grep -A4 <row-id>   # expect your row under "# == <package>"
 ```
 
-Schema check with diagnostics, against a baseline WITHOUT the plugin
-(captured BEFORE `dsh plugin add`, or after `remove`):
+Compare with the baseline captured above, from the same host-service setup:
 
 ```sh
-dsh --profile verify --dump-config-schema > /tmp/schema-with.json 2> /tmp/schema-with.err
-dsh --profile verify --dump-config-schema > /tmp/schema-without.json 2> /tmp/schema-without.err
-diff <(sort /tmp/schema-without.err) <(sort /tmp/schema-with.err)   # must be empty
+if dsh --profile verify --dump-config-schema > "$VERIFY_DIR/schema-with.json" 2> "$VERIFY_DIR/schema-with.err"; then
+  schema_with_status=0
+else
+  schema_with_status=$?
+fi
+diff <(sort "$VERIFY_DIR/schema-without.err") <(sort "$VERIFY_DIR/schema-with.err")
 ```
 
 - The schema dump is a large JSON Schema on stdout; ALL diagnostics go to
   stderr; the command exits 1 whenever any error exists — even pre-existing.
+  Inspect both saved exit statuses and verify that both JSON files contain
+  valid schema output; a failed or missing dump cannot pass by equal stderr.
 - Your row must appear in the schema's `x-cordis.entries` array with
   `"status": "schema"` and a `configRef` to its config definition.
-- KNOWN BASELINE: every fresh web-derived profile emits several
-  `unrecognized Loader tree carrier` errors on `@deepseek-ai/dsh-agent-preset`
-  rows (4 on stock 0.2.2-rc.1 web) — they exist WITHOUT your plugin. Pass
-  criteria: expected row present, zero NEW diagnostics.
+- Compare actual diagnostics rather than assuming the old release's baseline.
+  Investigate every new or changed diagnostic; do not mark the check as passed
+  merely because the command ran. Action-card host-service diagnostics belong
+  in the pre-plugin baseline, not in the plugin's post-install delta.
 
 ## 4. Runtime probe overlay
 
@@ -77,16 +102,24 @@ probe.mjs — the complete working template:
 
 ```js
 import fs from "node:fs";
-const resultPath = "/tmp/probe-result.json";
-const trace = (m) => fs.appendFileSync("/tmp/probe-trace.log", m + "\n");
+import path from "node:path";
+const resultPath = path.join(process.env.VERIFY_DIR, "probe-result.json");
+const trace = (m) => fs.appendFileSync(path.join(process.env.VERIFY_DIR, "probe-trace.log"), m + "\n");
 const probe = (ctx) => {
-  setTimeout(async () => {
+  (async () => {
     try {
       const out = {};
       // ADAPT THIS BLOCK PER PLUGIN TYPE — see the table below.
-      const def = ctx.commands.find(undefined, "hello");
+      let def;
+      for (let i = 0; i < 100 && !def; i++) {
+        def = ctx.commands.find(undefined, "hello");
+        if (!def) await new Promise((resolve) => setTimeout(resolve, 100));
+      }
       out.registered = ctx.commands.list(undefined).some((c) => c.name === "hello");
-      if (def) out.handlerResult = await def.handler({ rawInput: "Probe" });
+      if (!def || !out.registered) throw new Error("command not registered");
+      out.handlerResult = await def.handler({ rawInput: "Probe" });
+      if (out.handlerResult.kind !== "success" || out.handlerResult.text !== "Hello, DSH, Probe!")
+        throw new Error("unexpected handler result");
       fs.writeFileSync(resultPath, JSON.stringify(out, null, 2));
       process.exit(0);
     } catch (err) {
@@ -94,7 +127,7 @@ const probe = (ctx) => {
       fs.writeFileSync(resultPath, JSON.stringify({ error: String(err) }, null, 2));
       process.exit(3);
     }
-  }, 2000);
+  })();
 };
 probe.inject = ["commands"];
 export default probe;
@@ -103,17 +136,26 @@ export default probe;
 Boot and read the result:
 
 ```sh
-timeout 40 dsh --profile verify --patch /tmp/probe.patch.yml   # then read /tmp/probe-result.json
+rm -f "$VERIFY_DIR/probe-result.json"
+if timeout 40 dsh --profile verify --patch "$VERIFY_DIR/probe.patch.yml" --port 0 --no-open; then
+  probe_status=0
+else
+  probe_status=$?
+fi
+printf 'probe exit status: %s\n' "$probe_status"
+test -f "$VERIFY_DIR/probe-result.json" && cat "$VERIFY_DIR/probe-result.json"
 ```
 
-Gotchas learned the hard way: the `ready` event NEVER fires on a serving web
-app — do not wait for it; use `setTimeout(..., 2000)` after plugin
-invocation as the boot barrier. Write a trace file at every step so a silent
-hang shows how far boot got, and ALWAYS end with `process.exit(code)` (0
-pass, 3 fail) — the probe must stop the server; `timeout` is only the
-backstop.
+The OS-selected port avoids colliding with another web instance. Local socket
+binding may require permission in a sandbox. This invokes the handler directly,
+not command dispatch through a live agent;
+report dispatch separately as unqualified unless exercised. Adapt the expected
+text to the fixture's actual configuration. The probe polls for the specific
+registration and fails on a bounded wait; `timeout` is the process backstop.
+Require exit status zero and a newly written passing result; inspect both and end the probe process after
+each run. Do not treat a fixed delay as proof that the host is ready.
 
-## 5. Per-type runtime checks (command/tool/skill/preset verified in-probe)
+## 5. Per-type runtime checks
 
 | Type | Registry introspection | Direct execution |
 |---|---|---|
@@ -150,11 +192,8 @@ Then REPLACE the profile's `cordis.patch.yml` content (it starts as a bare
       name: '@deepseek-ai/dsh-client-ui-action-cards'
 ```
 
-Two benign diagnostic additions to expect and to prove benign by probe: one
-more `unrecognized Loader tree carrier` error for a preset-shaped row you add
-(same class as the baseline four), and `/N Config is not a native Schemastery
-schema` for the official `action-cards` row (its Config is zod). Both
-activate and serve despite the diagnostics; the probe result is the verdict.
+Capture the baseline only after these host services are installed and enabled.
+Do not label newly introduced diagnostics benign without evidence.
 
 ## 6. Lifecycle exercises
 
@@ -166,8 +205,8 @@ dsh plugin --profile verify add file:/abs/path/to/your-plugin   # re-add picks u
 ```
 
 Then re-run the probe: the new string must appear in probe-result.json.
-`file:` installs are content-frozen into the profile's pnpm store. On the
-same filesystem pnpm HARD-LINKS package files, so an in-place `tsc` rebuild
+`file:` installs may be content-frozen into the profile's pnpm store. On the
+same filesystem pnpm may HARD-LINK package files, so an in-place `tsc` rebuild
 may propagate without re-add (observed) — do NOT rely on it: when pnpm warns
 it cannot hard-link from its store, the copy is frozen and only re-add
 updates it. Always re-add, then re-probe.
@@ -195,11 +234,11 @@ Verified on 0.2.2-rc.1: `remove` drops the dependency AND the
 
 ## 7. Cleanup
 
-```sh
-pgrep -af dsh     # probe self-exits; kill only what YOU started — never the user's own instances; check the served port
-rm -rf /tmp/dsh-verify-home /tmp/probe.mjs /tmp/probe.patch.yml /tmp/probe-result.json /tmp/probe-trace.log
-unset DSH_HOME
-```
+Stop only processes started by this verification, wait for them to exit, and
+remove the unique `VERIFY_DIR` created above. Verify the variable is nonempty
+and identifies that directory before removing it. Exit the disposable shell
+to restore the caller's environment. Do this on success and failure alike;
+never kill unrelated DSH instances or remove a pre-existing directory.
 
 ## 8. Honest reporting
 

@@ -1,6 +1,6 @@
 # Tool plugins (model-facing tools)
 
-A tool plugin registers a tool the **model calls during a turn** on the `tools` service (`ToolsService` from `@deepseek-ai/dsh-tools`, composed into every profile through `@deepseek-ai/dsh-base`). Unlike commands (./command.md), tools are model-facing: the definition carries its own JSON-schema `parameters` for the model and a mandatory `output` contract (schema + renderer) that the executor enforces. Pinned: DSH 0.2.2-rc.1, Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
+A tool plugin registers a tool the **model calls during a turn** on the `tools` service (`ToolsService` from `@deepseek-ai/dsh-tools`, composed into every profile through `@deepseek-ai/dsh-base`). Unlike commands (./command.md), tools are model-facing: the definition carries its own JSON-schema `parameters` for the model and a mandatory `output` contract (schema + renderer) that the executor enforces. Target: DSH 0.2.2-rc.5 (verify each recipe at runtime), Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
 
 ## Type imports
 

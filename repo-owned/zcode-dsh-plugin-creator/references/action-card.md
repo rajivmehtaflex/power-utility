@@ -1,6 +1,13 @@
 # Action cards (interactive proposals in the UI)
 
-Action cards let the MODEL propose one interactive card below its answer by calling the built-in `propose_action` tool. The card's behavior — its user-visible verbs — is implemented host-side by a registered **kind** on the `actionCards` service (`@deepseek-ai/dsh-action-cards`). This package's public types use **zod** (`import { z, type ZodType } from "zod"`), not schemastery: both the service `Config` and every kind's `details` schema are zod, so `zod` is a required dependency of any kind-owning plugin (schemastery ~3.19.0 remains the choice for ordinary plugin config elsewhere). Pinned: DSH 0.2.2-rc.1, Node >=24.9.0, `@deepseek-ai/cordis` ~4.1.0 (peer).
+Action cards let the MODEL propose one interactive card below its answer by calling the built-in `propose_action` tool. The card's behavior — its user-visible verbs — is implemented host-side by a registered **kind** on the `actionCards` service (`@deepseek-ai/dsh-action-cards`). This package's public types use **zod** (`import { z, type ZodType } from "zod"`), not schemastery: both the service `Config` and every kind's `details` schema are zod, so `zod` is a required dependency of any kind-owning plugin (schemastery ~3.19.0 remains the choice for ordinary plugin config elsewhere). Target: DSH 0.2.2-rc.5 (verify each recipe at runtime), Node >=24.9.0, `@deepseek-ai/cordis` ~4.1.0 (peer).
+
+For rc.5, the installed `dsh-action-cards` manifest declares zod `4.6.6`.
+Pin the plugin's runtime zod to the version declared by the installed package
+and verify the resolved dependency tree. An isolated strict compile using zod
+4.6.7 alongside the host's 4.6.6 failed with TS2589; resolving both to 4.6.6
+compiled. Recheck this against the package manifest when targeting a different
+DSH release; do not infer compatibility from a broad zod range.
 
 ## The skill-gating rule (critical)
 
@@ -66,7 +73,9 @@ ctx.actionCards.act(agent, callId, verb, payload?); // run a user action (UI pat
 
 ```ts
 import type { Context } from "@deepseek-ai/cordis";
-import { ToolCallId } from "@deepseek-ai/dsh-llm";
+import type {} from "@deepseek-ai/dsh-action-cards";
+import type {} from "@deepseek-ai/dsh-skill";
+import type { ToolCallId } from "@deepseek-ai/dsh-llm";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import { z } from "zod";
 
@@ -85,7 +94,7 @@ export function apply(ctx: Context) {
     verbs: { approve: {} },
     openPhases: ["proposed", "approved"],
     // act(agent, proposal, verb, payload) — no context parameter; close over ctx
-    async act(agent: Agent, proposal: { callId: ReturnType<typeof ToolCallId>; details: { from: string; to: string } }, verb: string) {
+    async act(agent: Agent, proposal: { callId: ToolCallId; details: { from: string; to: string } }, verb: string) {
       if (verb !== "approve") return { status: "refused" as const, reason: `Unknown verb ${verb}` };
       const decision = { callId: proposal.callId, action: "confirm-rename", phase: "approved",
         data: { from: proposal.details.from, to: proposal.details.to } };

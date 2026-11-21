@@ -1,6 +1,6 @@
 # Agent presets (declarative plugin stacks)
 
-A preset is NOT code: it is a declarative entry list (child Cordis plugins plus config) that the `@deepseek-ai/dsh-agent-preset` plugin submits to the `agentPresets` registry, which mounts each declaration as its own scoped plugin tree. Presets surface in the web UI's agent/preset picker through `@deepseek-ai/dsh-agent-preset-registry` plus `@deepseek-ai/dsh-client-ui-agent-preset`; a session selects one and its agent runs that standing composition. Pinned: DSH 0.2.2-rc.1, Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
+A preset is NOT code: it is a declarative entry list (child Cordis plugins plus config) that the `@deepseek-ai/dsh-agent-preset` plugin submits to the `agentPresets` registry, which mounts each declaration as its own scoped plugin tree. Presets surface in the web UI's agent/preset picker through `@deepseek-ai/dsh-agent-preset-registry` plus `@deepseek-ai/dsh-client-ui-agent-preset`; a session selects one and its agent runs that standing composition. Target: DSH 0.2.2-rc.5 (verify each recipe at runtime), Node >=24.9.0, `@deepseek-ai/schemastery` ~3.19.0 (config), `@deepseek-ai/cordis` ~4.1.0 (peer).
 
 ## Exact shape (quoted from `dsh-agent-preset-registry/lib/types/definition.d.ts`)
 

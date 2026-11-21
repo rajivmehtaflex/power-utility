@@ -1,19 +1,21 @@
 ---
 name: zcode-dsh-plugin-creator
-description: Create, build, install, and verify DeepSeek Harness (DSH) 0.2.x plugins — slash commands, model tools, skills, agent presets, and action cards — as installable dsh bundles. Covers the intake interview, Cordis package scaffolding (package.json dsh.bundle, cordis.patch.yml, TypeScript source), pinned builds, isolated installation into a dsh profile, and end-to-end runtime verification with a probe overlay. Use when the user asks to create, modify, install, or troubleshoot a DSH plugin, add a slash command or tool to dsh, write a Cordis plugin for dsh, or register a plugin bundle in a dsh profile. Triggers on dsh plugin, DSH plugin, dsh bundle, cordis.patch.yml, /command for dsh, dsh tool, dsh skill, agent preset, action card, dsh profile.
+description: Use when creating, modifying, installing, or troubleshooting DeepSeek Harness DSH plugins or bundles, including Cordis patches, slash commands, model tools, skills, agent presets, action cards, and DSH profiles.
 license: MIT
-compatibility: Requires the dsh CLI 0.2.2-rc.1 on PATH, Node.js >=24.9.0, and pnpm. Verification boots dsh profiles inside a temporary DSH_HOME; model-turn checks additionally require dsh credentials.
+compatibility: Targets dsh CLI 0.2.2-rc.5, Node.js >=24.9.0, and pnpm. Verification uses isolated temporary profiles; model-turn checks additionally require dsh credentials. Individual checks remain unqualified until exercised.
 metadata:
   author: rajivmehtaflex
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # zcode-dsh-plugin-creator
 
 Author DeepSeek Harness (DSH) plugins end to end: interview the user, scaffold the
 Cordis plugin package, build it, install it into a dsh profile, and verify
-composition, schema, and runtime behavior. Qualified against DSH `0.2.2-rc.1`
-and Node `>=24.9.0`. A plugin is an npm package that is also a **bundle** — a
+composition, schema, and runtime behavior. Target DSH `0.2.2-rc.5` and Node
+`>=24.9.0`; older examples describe historical observations, not guarantees
+for this release. Report each unexercised runtime path as unqualified. A plugin
+is an npm package that is also a **bundle** — a
 layer of loader patch entries (`cordis.patch.yml`) applied over a profile.
 
 Five plugin types are supported, each with its own reference recipe:
@@ -53,9 +55,9 @@ compose/schema checks, runtime probe overlay, lifecycle exercises).
 Resolve four things **before any operation that depends on them**: plugin
 type, intended behavior, package identity, target profile.
 
-- Use the `AskUserQuestion` tool where the host provides it. Put the
-  recommended choice first, labeled `(Recommended)`. Where the host lacks the
-  tool, ask in ordinary chat with the same options.
+- Use the host's available user-question tool when appropriate, or ask in
+  ordinary chat. Put the recommended choice first. Follow host and user
+  instructions about which questions or approvals are required.
 - At most **3 rounds**, at most 4 questions each. Ask only for details the
   request has not already fixed; a complete request may need zero questions.
   Never re-ask an answered point.
@@ -103,7 +105,7 @@ Diagnose from evidence, then propose the minimal edit.
    `package.json` (including the `dsh.bundle.patch` field, `exports` with the
    `./cordis.patch.yml` subpath, `files`, `engines`), `tsconfig.json`, and the
    `cordis.patch.yml` insert rows.
-3. Pin `engines.dsh` and every `@deepseek-ai/*` dependency to the installed
+3. Pin `engines.dsh` and every `@deepseek-ai/dsh-*` dependency to the installed
    release (`dsh --version`); cordis stays `~4.1.0`.
 4. The command recipe is the proven reference implementation. For the other
    types, derive from the installed release: the packages under the dsh
@@ -142,8 +144,10 @@ Use the proven sequence from
 temporary `DSH_HOME`, profile suited to the plugin (web for action cards):
 
 ```sh
-export DSH_HOME=/tmp/<plugin>-home && mkdir -p "$DSH_HOME"
-timeout 90 dsh --profile <p> --from-default-profile web   # create + first boot
+export VERIFY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dsh-verify.XXXXXXXX")"
+export DSH_HOME="$VERIFY_DIR/home" && mkdir -p "$DSH_HOME"
+dsh --profile <p> --from-default-profile web --dump-config
+# Capture the pre-plugin schema baseline before adding the bundle; see verify.md.
 dsh plugin --profile <p> add file:/abs/path/to/plugin
 ```
 
@@ -168,10 +172,10 @@ Follow [references/verify.md](references/verify.md) in order:
 1. Compose check — the expected row and config appear in `--dump-config`.
 2. Schema baseline diff — `--dump-config-schema` with vs. without the plugin:
    the row appears with status `schema`; **zero new or changed diagnostics**.
-   A fresh web profile carries 4 pre-existing `dsh-agent-preset` carrier
-   errors; report them as unchanged baseline, never as failures of this plugin.
+   Compare against the actual baseline captured after enabling host services;
+   do not assume diagnostic counts from another release.
 3. Runtime probe overlay — the probe plugin pattern (§4) drives the type's
-   service directly: dispatch the command and assert its result; execute the
+   service directly: invoke the command handler and assert its result; execute the
    tool through the tools service and assert structured output; list and load
    the skill from its intended scope; list presets and select one; for action
    cards, register the kind and its gating skill, exercise a verb through
@@ -203,7 +207,7 @@ package identity and behavior are already fixed, so Round 1 collapses to one
 question (target profile, temp recommended). It then scaffolds the bundle
 (`@local/standup`, row id `command-standup`), pins `engines.dsh` to the
 installed release, builds, installs into a fresh temporary `DSH_HOME`,
-verifies compose/schema/runtime (dispatching `/standup` and asserting the
+verifies compose/schema/runtime (invoking the `/standup` handler and asserting the
 date line), and reports. The user's persistent profiles are touched only if
 they name one afterward.
 
