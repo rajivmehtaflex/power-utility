@@ -449,7 +449,21 @@ set -e
 pass "O6c verify http 502 timeout"
 
 sh "$SCRIPTS_DIR/verify.sh" tcp demo.example.com 22 --timeout 2 >/dev/null || fail "O6d verify tcp"
-pass "O6d verify tcp"
+sh "$SCRIPTS_DIR/verify.sh" tcp demo.example.com --timeout 2 >/dev/null || fail "O6d verify tcp without port"
+pass "O6d verify tcp (with and without port)"
+
+echo "=== O7: multi-protocol config + --no-tls-verify ==="
+echo '[]' >"$STATE_DIR/cf_records_list"
+sh "$SCRIPTS_DIR/tunnel.sh" plan pg example.com --url "tcp://127.0.0.1:5432" >/dev/null || fail "O7 plan tcp"
+sh "$SCRIPTS_DIR/tunnel.sh" create skill-pg >/dev/null 2>&1 || fail "O7 create tcp"
+for svc in "tcp://127.0.0.1:5432" "ssh://127.0.0.1:22" "rdp://127.0.0.1:3389" "smb://127.0.0.1:445" "ws://127.0.0.1:8080" "wss://127.0.0.1:8443" "unix:/tmp/app.sock" "udp://127.0.0.1:5353"; do
+  sh "$SCRIPTS_DIR/tunnel.sh" config skill-pg --url "$svc" >/dev/null || fail "O7 config $svc"
+  grep -q "service: $svc" "$FAKE_HOME/.cloudflared/skill/skill-pg/config.yml" || fail "O7 config missing $svc"
+done
+sh "$SCRIPTS_DIR/tunnel.sh" config skill-pg --url "https://127.0.0.1:8443" --no-tls-verify >/dev/null || fail "O7 config --no-tls-verify"
+grep -q "noTLSVerify: true" "$FAKE_HOME/.cloudflared/skill/skill-pg/config.yml" || fail "O7 missing noTLSVerify: true"
+sh "$SCRIPTS_DIR/tunnel.sh" teardown skill-pg --yes >/dev/null 2>&1 || fail "O7 teardown"
+pass "O7 multi-protocol ingress config + --no-tls-verify"
 
 echo "=== SUMMARY: $PASS_COUNT passed, $FAIL_COUNT failed ==="
 [ "$FAIL_COUNT" -eq 0 ]

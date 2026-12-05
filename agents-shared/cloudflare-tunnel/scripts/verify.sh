@@ -125,10 +125,15 @@ pick_free_port() {
 }
 
 cmd_tcp() {
-  [ $# -ge 2 ] || usage
+  [ $# -ge 1 ] || usage
   fqdn="$1"
-  _target_port="$2"
-  shift 2
+  shift
+  if [ $# -ge 1 ]; then
+    case "$1" in
+      --*) ;;
+      *) shift ;;
+    esac
+  fi
 
   timeout=30
   while [ $# -gt 0 ]; do

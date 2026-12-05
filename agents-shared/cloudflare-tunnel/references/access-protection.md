@@ -29,15 +29,24 @@ sh scripts/verify.sh http <fqdn> --expect access --timeout 90
 - **Expected result**: HTTP `302` redirect whose `Location` header points to `*.cloudflareaccess.com`.
 - Without `--expect access`, `verify.sh` treats a `302` to `*.cloudflareaccess.com` as a failure (exit `1`) so unauthenticated public checks do not silently pass an Access wall.
 
-## Client TCP Auth (`cloudflared access tcp`)
+## Client Auth for TCP, SSH, RDP, and SMB (`cloudflared access`)
 
-For non-HTTP TCP origins (SSH, Postgres, Redis, etc.), clients connect through a local `cloudflared access tcp` listener:
+For non-HTTP origins (`tcp://`, `ssh://`, `rdp://`, `smb://` — e.g. Postgres, MySQL, Redis, SSH, Remote Desktop, SMB), clients connect through a local `cloudflared access` listener (or SSH `ProxyCommand`):
 
 ### Interactive User Login
 
 ```sh
 cloudflared access login https://<fqdn>
+
+# Arbitrary TCP (e.g. Postgres 5432, MySQL 3306, Redis 6379)
 cloudflared access tcp --hostname <fqdn> --url tcp://127.0.0.1:<local-port>
+
+# SSH (or add to ~/.ssh/config via `cloudflared access ssh-config --hostname <fqdn>`)
+ssh -o ProxyCommand="cloudflared access ssh --hostname %h" <user>@<fqdn>
+
+# RDP / SMB
+cloudflared access rdp --hostname <fqdn> --url rdp://127.0.0.1:3389
+cloudflared access smb --hostname <fqdn> --url smb://127.0.0.1:445
 ```
 
 ### Non-Interactive Service Token Auth

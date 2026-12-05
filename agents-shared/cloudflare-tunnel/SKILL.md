@@ -42,7 +42,10 @@ Manage named Cloudflare Tunnels (`skill-<label>`) safely from preflight through 
 - `zone`: Cloudflare DNS zone (e.g. `example.com`).
 - `fqdn`: `<label>.<zone>` (derived).
 - `name`: `skill-<label>` (tunnel name & state directory under `~/.cloudflared/skill/<name>/`).
-- `service`: Local origin URL, e.g. `http://127.0.0.1:8080` or `tcp://127.0.0.1:22`.
+- `service`: Local origin URL on any port/protocol:
+  - HTTP / WebSockets / Unix sockets: `http://127.0.0.1:<port>`, `https://127.0.0.1:<port>`, `ws://...`, `wss://...`, `unix:/path/to/app.sock`.
+  - Arbitrary TCP & specialized protocols: `tcp://127.0.0.1:<port>` (Postgres, MySQL, Redis, etc.), `ssh://127.0.0.1:22`, `rdp://127.0.0.1:3389`, `smb://127.0.0.1:445`.
+  - **UDP caveat**: `cloudflared tunnel ingress validate` accepts `udp://`, but public-hostname `<label>.<zone>` CNAMEs do not proxy raw UDP (raw UDP requires WARP private-network routing, which is out of scope).
 - `expect`: Optional `access` when Cloudflare Access protects the hostname.
 - `timeout`: `90` seconds for verification polling.
 
@@ -51,14 +54,14 @@ Manage named Cloudflare Tunnels (`skill-<label>`) safely from preflight through 
 Run all commands from the skill root directory (`scripts/...`, `references/...`, `assets/...`).
 
 - **Step 0 — Preflight**: Run `sh scripts/preflight.sh` (or `sh scripts/preflight.sh --connector` on remote/ephemeral hosts; see `references/remote-hosts.md`). `cf` CLI and `CLOUDFLARE_API_TOKEN` are **optional** (only needed for Worker-route API checks and automated CNAME deletion on teardown): on remote/Colab machines without them, do **not** block or ask for `CLOUDFLARE_API_TOKEN` / `cf` install — proceed with `dig`/DoH DNS checks and `cloudflared tunnel login` (browserless URL). (If `cf` is ever installed manually, the npm package is `cf`, not `@cloudflare/cli`.)
-- **Step 1 — Parameters & Origin Check**: Collect `label`, `zone`, and `service`. If serving a static directory, verify no `.env` or secret files exist in it before proceeding. Confirm explicitly if `service` is `tcp://` without Access.
+- **Step 1 — Parameters & Origin Check**: Collect `label`, `zone`, and `service`. If serving a static directory, verify no `.env` or secret files exist in it before proceeding. Confirm explicitly if `service` is non-HTTP (`tcp://`, `ssh://`, `rdp://`, `smb://`) without Access.
 - **Step 2 — DNS & Route Collision Check**: Run `sh scripts/dns.sh lookup <fqdn> <zone>` (uses `cf`, `CLOUDFLARE_API_TOKEN`, or `dig`/DoH fallback) and `sh scripts/dns.sh routes <zone> <fqdn>` (skips with `[]` if no token). If any record or Worker route exists, stop and ask the user to pick another `<label>`.
 - **Step 3 — Plan & Confirm**: Run `sh scripts/tunnel.sh plan <label> <zone> [--url <target_url>] [--static-dir <dir>]`. Present the planned tunnel name, FQDN, origin URL, and state path to the user and wait for explicit confirmation.
 - **Step 4 — Create Tunnel**: Run `sh scripts/tunnel.sh create <name>`.
 - **Step 5 — Route DNS**: Run `sh scripts/tunnel.sh route <name> [<fqdn>]`.
 - **Step 6 — Config & Validate**: Run `sh scripts/tunnel.sh config <name> [--url <target_url>] [--access-aud <aud>] [--access-team <team>]`.
 - **Step 7 — Start Connector**: Run `sh scripts/tunnel.sh start <name>` (detached supervisor). For reboot persistence, run `sh scripts/tunnel.sh install-service <name>` (see `references/persistent-service.md`).
-- **Step 8 — Verify**: Run `sh scripts/verify.sh http <fqdn> [--expect access] [--timeout 90]` or `sh scripts/verify.sh tcp <fqdn> <port>`. If verification fails, consult `references/troubleshooting.md` and offer `teardown` to roll back cleanly.
+- **Step 8 — Verify**: Run `sh scripts/verify.sh http <fqdn> [--expect access] [--timeout 90]` (for `http://`, `https://`, `ws://`, `wss://`, or HTTP `unix:`) or `sh scripts/verify.sh tcp <fqdn> <local-port>` (for `tcp://`, `ssh://`, `rdp://`, `smb://`; see `references/access-protection.md` for client-side `cloudflared access tcp|ssh|rdp|smb`). If verification fails, consult `references/troubleshooting.md` and offer `teardown` to roll back cleanly.
 
 ## Lifecycle Verbs
 

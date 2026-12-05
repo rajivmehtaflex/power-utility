@@ -8,7 +8,7 @@
 #   sh tunnel.sh plan <label> <zone> [--url <target_url>] [--static-dir <dir>]
 #   sh tunnel.sh create <tunnel-name>
 #   sh tunnel.sh route <tunnel-name> [<fqdn>]
-#   sh tunnel.sh config <tunnel-name> [--url <target_url>] [--access-aud <aud>] [--access-team <team>]
+#   sh tunnel.sh config <tunnel-name> [--url <target_url>] [--no-tls-verify] [--access-aud <aud>] [--access-team <team>]
 #   sh tunnel.sh start <tunnel-name>
 #   sh tunnel.sh supervise <tunnel-name>
 #   sh tunnel.sh status [<tunnel-name>]
@@ -319,9 +319,11 @@ cmd_config() {
   target_url=$(json_get "$m" target_url)
   access_aud=""
   access_team=""
+  no_tls_verify=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --url) [ $# -ge 2 ] || usage; target_url="$2"; shift 2 ;;
+      --no-tls-verify) no_tls_verify=1; shift ;;
       --access-aud) [ $# -ge 2 ] || usage; access_aud="$2"; shift 2 ;;
       --access-team) [ $# -ge 2 ] || usage; access_team="$2"; shift 2 ;;
       *) echo "Error: unknown option: $1" >&2; exit 1 ;;
@@ -343,13 +345,18 @@ cmd_config() {
     printf 'ingress:\n'
     printf '  - hostname: %s\n' "$fqdn"
     printf '    service: %s\n' "$target_url"
-    if [ -n "$access_aud" ] && [ -n "$access_team" ]; then
+    if [ "$no_tls_verify" -eq 1 ] || { [ -n "$access_aud" ] && [ -n "$access_team" ]; }; then
       printf '    originRequest:\n'
-      printf '      access:\n'
-      printf '        required: true\n'
-      printf '        teamName: %s\n' "$access_team"
-      printf '        audTag:\n'
-      printf '          - %s\n' "$access_aud"
+      if [ "$no_tls_verify" -eq 1 ]; then
+        printf '      noTLSVerify: true\n'
+      fi
+      if [ -n "$access_aud" ] && [ -n "$access_team" ]; then
+        printf '      access:\n'
+        printf '        required: true\n'
+        printf '        teamName: %s\n' "$access_team"
+        printf '        audTag:\n'
+        printf '          - %s\n' "$access_aud"
+      fi
     fi
     printf '  - service: http_status:404\n'
   } | atomic_write "$cfg"
