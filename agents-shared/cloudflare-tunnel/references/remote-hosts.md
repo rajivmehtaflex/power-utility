@@ -12,6 +12,15 @@ When exposing a service running on a remote VM, container, or ephemeral host, ke
 
 **Never copy `cert.pem` to a remote, shared, or disposable host.**
 
+## Remote / Colab Without `cf` CLI or `CLOUDFLARE_API_TOKEN`
+
+`cf` CLI and `CLOUDFLARE_API_TOKEN` are **optional** — they are only needed for Worker-route API checks (`dns.sh routes`) and automated CNAME deletion on teardown (`dns.sh delete`).
+
+- On remote or Colab machines without `cf` or an API token, do **not** block or ask the user to provide `CLOUDFLARE_API_TOKEN` or install `cf`.
+- Proceed directly: `preflight.sh` reports `dns_backend: dig-or-doh` and `READY`, `dns.sh lookup` falls back to `dig` / Cloudflare DoH, and `cloudflared tunnel login` (which prints a browserless URL to authorize) -> `create` -> `route` -> `config` -> `start` works without any API token.
+- On teardown without `cf` or `CLOUDFLARE_API_TOKEN`, `tunnel.sh teardown` still deletes the tunnel and local `~/.cloudflared/skill/<name>/` state, and prints a reminder to delete the CNAME in the Cloudflare Dashboard.
+- If `cf` CLI is ever installed manually, the npm package name is `cf` (not `@cloudflare/cli`).
+
 ## Split-Mode Workflow Over SSH
 
 1. **Preflight on remote host (connector-only mode):**

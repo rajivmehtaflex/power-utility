@@ -287,13 +287,13 @@ set -e
 NO_DNS_BIN="$TMP_ROOT/no_dns_bin"
 mkdir -p "$NO_DNS_BIN"
 cp "$STUB_BIN/cloudflared" "$NO_DNS_BIN/cloudflared"
-chmod +x "$NO_DNS_BIN/cloudflared"
-set +e
-PATH="$NO_DNS_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/preflight.sh" >/dev/null 2>&1
-rc13=$?
-set -e
-[ "$rc13" -eq 13 ] || fail "O1c expected exit 13, got $rc13"
-pass "O1c preflight exit codes 10, 11, 12, 13"
+cp "$STUB_BIN/dig" "$NO_DNS_BIN/dig"
+cp "$STUB_BIN/curl" "$NO_DNS_BIN/curl"
+chmod +x "$NO_DNS_BIN/cloudflared" "$NO_DNS_BIN/dig" "$NO_DNS_BIN/curl"
+out_nodns=$(PATH="$NO_DNS_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/preflight.sh" 2>&1) || { echo "$out_nodns"; fail "O1c tokenless preflight should be READY"; }
+printf '%s' "$out_nodns" | grep -q "dns_backend: dig-or-doh" || fail "O1c expected dns_backend: dig-or-doh"
+printf '%s' "$out_nodns" | grep -q "^READY$" || fail "O1c expected READY without cf/token"
+pass "O1c preflight exit codes 10, 11, 12 + tokenless READY"
 
 echo "=== O2: dns.sh ==="
 echo '[{"id":"rec1","type":"CNAME","name":"app.example.com","content":"11111111-2222-3333-4444-555555555555.cfargotunnel.com"}]' >"$STATE_DIR/cf_records_list"
@@ -320,7 +320,29 @@ pass "O2b/c dns ownership-checked delete"
 # O2d: routes
 routes_out=$(sh "$SCRIPTS_DIR/dns.sh" routes example.com app.example.com) || fail "O2d routes"
 printf '%s' "$routes_out" | grep -q 'app.example.com' || fail "O2d expected route"
-pass "O2d dns routes"
+routes_notoken=$(CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/dns.sh" routes example.com app.example.com 2>/dev/null) || fail "O2d routes without token"
+[ "$routes_notoken" = "[]" ] || fail "O2d routes without token expected [], got $routes_notoken"
+pass "O2d dns routes (with and without token)"
+
+# O2e: tokenless dig/DoH lookup and exit 4 delete
+dig_lookup=$(PATH="$NO_DNS_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/dns.sh" lookup app.example.com example.com) || fail "O2e dig lookup"
+printf '%s' "$dig_lookup" | grep -q 'cfargotunnel.com' || fail "O2e expected dig record"
+
+EMPTY_DIG_BIN="$TMP_ROOT/empty_dig_bin"
+mkdir -p "$EMPTY_DIG_BIN"
+cp "$STUB_BIN/cloudflared" "$EMPTY_DIG_BIN/cloudflared"
+printf '#!/bin/sh\nexit 0\n' >"$EMPTY_DIG_BIN/dig"
+chmod +x "$EMPTY_DIG_BIN/dig" "$EMPTY_DIG_BIN/cloudflared"
+empty_dig_lookup=$(PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/dns.sh" lookup free.example.com example.com) || fail "O2e empty dig lookup"
+[ "$empty_dig_lookup" = "[]" ] || fail "O2e expected [] from empty dig, got $empty_dig_lookup"
+
+set +e
+err4=$(PATH="$NO_DNS_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/dns.sh" delete rec1 11111111-2222-3333-4444-555555555555 example.com 2>&1)
+rc4=$?
+set -e
+[ "$rc4" -eq 4 ] || fail "O2e expected exit 4 without cf/token, got $rc4"
+printf '%s' "$err4" | grep -qi "Dashboard" || fail "O2e expected Dashboard reminder on exit 4"
+pass "O2e tokenless dig lookup + exit 4 delete reminder"
 
 echo "=== O3 & O4: tunnel.sh guards + secret scan ==="
 STATIC_BAD="$TMP_ROOT/static_bad"
@@ -371,6 +393,20 @@ all_out="$all_out$o"
 [ ! -d "$FAKE_HOME/.cloudflared/skill/skill-demo" ] || fail "O5 teardown did not remove skill-demo dir"
 assert_no_secrets "$all_out" "O3 secret scan on tunnel lifecycle"
 pass "O5 partial-failure teardown + O3 secret scan"
+
+# O5b: tokenless/cf-less plan -> create -> route -> teardown
+if command -v jq >/dev/null 2>&1; then
+  ln -sf "$(command -v jq)" "$EMPTY_DIG_BIN/jq"
+elif command -v python3 >/dev/null 2>&1; then
+  ln -sf "$(command -v python3)" "$EMPTY_DIG_BIN/python3"
+fi
+tl_out=$(PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" plan colab example.com 2>&1) || fail "O5b tokenless plan"
+PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" create skill-colab >/dev/null 2>&1 || fail "O5b tokenless create"
+PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" route skill-colab >/dev/null 2>&1 || fail "O5b tokenless route"
+td_out=$(PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" teardown skill-colab --yes 2>&1) || fail "O5b tokenless teardown"
+[ ! -d "$FAKE_HOME/.cloudflared/skill/skill-colab" ] || fail "O5b tokenless teardown did not remove dir"
+printf '%s' "$td_out" | grep -qi "Dashboard" || fail "O5b expected manual Dashboard cleanup reminder"
+pass "O5b tokenless/cf-less lifecycle + graceful teardown"
 
 # gc with null tunnel list and non-skill tunnel protection
 echo "null" >"$STATE_DIR/tunnel_list_json"

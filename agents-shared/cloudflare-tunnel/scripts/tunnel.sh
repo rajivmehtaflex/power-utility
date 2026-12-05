@@ -195,8 +195,8 @@ cmd_plan() {
 
   fqdn="${label}.${zone}"
 
-  # Check existing DNS records before writing anything
-  if [ -x "$SCRIPT_DIR/dns.sh" ] && { command -v cf >/dev/null 2>&1 || [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; }; then
+  # Check existing DNS records before writing anything (uses cf, REST, or dig/DoH)
+  if [ -x "$SCRIPT_DIR/dns.sh" ]; then
     existing=$("$SCRIPT_DIR/dns.sh" lookup "$fqdn" "$zone" 2>/dev/null || echo "[]")
     rec_count=0
     if command -v jq >/dev/null 2>&1; then
@@ -637,9 +637,17 @@ cmd_teardown() {
       fi
     fi
     if [ -n "$rid" ] && [ -n "$tid" ] && [ -n "$zone" ] && [ -x "$SCRIPT_DIR/dns.sh" ]; then
-      "$SCRIPT_DIR/dns.sh" delete "$rid" "$tid" "$zone" || {
-        echo "Warning: ownership-checked DNS delete did not remove $rid" >&2
-      }
+      set +e
+      "$SCRIPT_DIR/dns.sh" delete "$rid" "$tid" "$zone"
+      del_rc=$?
+      set -e
+      if [ "$del_rc" -eq 4 ]; then
+        echo "Note: automated DNS cleanup unavailable; please delete CNAME ${fqdn} -> ${tid}.cfargotunnel.com in the Cloudflare Dashboard." >&2
+      elif [ "$del_rc" -ne 0 ]; then
+        echo "Warning: ownership-checked DNS delete did not remove $rid (exit $del_rc)" >&2
+      fi
+    elif ! command -v cf >/dev/null 2>&1 && [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+      echo "Note: neither cf CLI nor CLOUDFLARE_API_TOKEN is set; please delete CNAME ${fqdn} -> ${tid}.cfargotunnel.com manually in the Cloudflare Dashboard." >&2
     fi
   fi
 

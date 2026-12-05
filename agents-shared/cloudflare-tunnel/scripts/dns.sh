@@ -13,6 +13,7 @@
 #   0  success
 #   1  usage / general error / API failure
 #   3  delete refused (record not found or not a CNAME to <tunnel-id>.cfargotunnel.com)
+#   4  delete unavailable (neither cf CLI nor CLOUDFLARE_API_TOKEN is set; delete CNAME in Dashboard)
 
 set -eu
 
@@ -112,8 +113,37 @@ cmd_lookup() {
     return 0
   fi
 
-  echo "Error: neither cf CLI succeeded nor CLOUDFLARE_API_TOKEN is set" >&2
-  exit 1
+  # Tokenless fallback: dig +short or Cloudflare DoH
+  if command -v dig >/dev/null 2>&1; then
+    dig_out=$(dig +short "$fqdn" 2>/dev/null | sed '/^$/d' || true)
+    if [ -z "$dig_out" ]; then
+      echo "[]"
+      return 0
+    fi
+    jtool=$(require_json_tool)
+    if [ "$jtool" = "jq" ]; then
+      printf '%s\n' "$dig_out" | jq -R --arg fqdn "$fqdn" '{name: $fqdn, content: .}' | jq -s -c '.'
+    else
+      printf '%s\n' "$dig_out" | python3 -c 'import sys,json; fqdn=sys.argv[1]; lines=[l.strip() for l in sys.stdin if l.strip()]; print(json.dumps([{"name":fqdn,"content":l} for l in lines]))' "$fqdn"
+    fi
+    return 0
+  fi
+
+  if command -v curl >/dev/null 2>&1; then
+    doh_resp=$(curl -sS -H "accept: application/dns-json" "https://cloudflare-dns.com/dns-query?name=${fqdn}&type=ANY" 2>/dev/null || true)
+    if [ -n "$doh_resp" ]; then
+      jtool=$(require_json_tool)
+      if [ "$jtool" = "jq" ]; then
+        printf '%s' "$doh_resp" | jq -c '(.Answer // []) | map({name: (.name // ""), type: (.type // ""), content: (.data // "")})' 2>/dev/null || echo "[]"
+      else
+        printf '%s' "$doh_resp" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(json.dumps([{"name":a.get("name",""),"type":a.get("type",""),"content":a.get("data","")} for a in (d.get("Answer") or [])]))' 2>/dev/null || echo "[]"
+      fi
+      return 0
+    fi
+  fi
+
+  echo "[]"
+  return 0
 }
 
 extract_record_fields() {
@@ -143,8 +173,8 @@ cmd_delete() {
 
   if [ "$use_cf" -eq 0 ]; then
     if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-      echo "Error: cannot verify record ownership; cf failed and CLOUDFLARE_API_TOKEN is unset" >&2
-      exit 3
+      echo "Note: neither cf CLI nor CLOUDFLARE_API_TOKEN is available; please delete the CNAME record ($record_id -> $expected_target) manually in the Cloudflare Dashboard." >&2
+      exit 4
     fi
     zid=$(resolve_zone_id "$zone") || exit 3
     if ! record_json=$(rest_get "/zones/${zid}/dns_records/${record_id}" 2>/dev/null); then
@@ -183,6 +213,12 @@ cmd_routes() {
   [ $# -eq 2 ] || usage
   zone="$1"
   fqdn="$2"
+
+  if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+    echo "Note: CLOUDFLARE_API_TOKEN is not set; skipping Workers routes check." >&2
+    echo "[]"
+    return 0
+  fi
 
   zid=$(resolve_zone_id "$zone") || exit 1
   resp=$(rest_get "/zones/${zid}/workers/routes") || exit 1

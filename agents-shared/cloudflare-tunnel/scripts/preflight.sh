@@ -12,7 +12,6 @@
 #   10 cloudflared missing
 #   11 not authenticated (cert.pem missing/bad mode or cloudflared tunnel list failed)
 #   12 unsupported OS
-#   13 missing both cf CLI and CLOUDFLARE_API_TOKEN
 
 set -eu
 
@@ -143,8 +142,12 @@ else
   fi
   echo "live_auth: ok (tunnels: $TUNNEL_COUNT)"
 
-  if [ "$HAS_CF" -eq 0 ] && [ "$HAS_API_TOKEN" -eq 0 ]; then
-    fail_not_ready 13 "missing both cf CLI and CLOUDFLARE_API_TOKEN"
+  if [ "$HAS_CF" -eq 1 ]; then
+    echo "dns_backend: cf-cli"
+  elif [ "$HAS_API_TOKEN" -eq 1 ]; then
+    echo "dns_backend: cloudflare-rest-api"
+  else
+    echo "dns_backend: dig-or-doh (note: automated CNAME deletion on teardown requires cf or CLOUDFLARE_API_TOKEN)"
   fi
 fi
 
