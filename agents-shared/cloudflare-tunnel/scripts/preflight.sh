@@ -87,10 +87,20 @@ for tool in jq curl python3 dig nc; do
   fi
 done
 
+find_cf() {
+  if command -v cf >/dev/null 2>&1; then
+    command -v cf
+  elif [ -x "./node_modules/.bin/cf" ]; then
+    printf '%s\n' "./node_modules/.bin/cf"
+  else
+    return 1
+  fi
+}
+
 HAS_CF=0
-if command -v cf >/dev/null 2>&1; then
+if CF_BIN=$(find_cf 2>/dev/null); then
   HAS_CF=1
-  echo "tool_cf: present"
+  echo "tool_cf: present ($CF_BIN)"
 else
   echo "tool_cf: missing"
 fi

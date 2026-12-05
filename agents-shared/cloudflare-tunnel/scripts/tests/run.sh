@@ -290,7 +290,7 @@ cp "$STUB_BIN/cloudflared" "$NO_DNS_BIN/cloudflared"
 cp "$STUB_BIN/dig" "$NO_DNS_BIN/dig"
 cp "$STUB_BIN/curl" "$NO_DNS_BIN/curl"
 chmod +x "$NO_DNS_BIN/cloudflared" "$NO_DNS_BIN/dig" "$NO_DNS_BIN/curl"
-out_nodns=$(PATH="$NO_DNS_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/preflight.sh" 2>&1) || { echo "$out_nodns"; fail "O1c tokenless preflight should be READY"; }
+out_nodns=$(cd "$TMP_ROOT" && PATH="$NO_DNS_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/preflight.sh" 2>&1) || { echo "$out_nodns"; fail "O1c tokenless preflight should be READY"; }
 printf '%s' "$out_nodns" | grep -q "dns_backend: dig-or-doh" || fail "O1c expected dns_backend: dig-or-doh"
 printf '%s' "$out_nodns" | grep -q "^READY$" || fail "O1c expected READY without cf/token"
 pass "O1c preflight exit codes 10, 11, 12 + tokenless READY"
@@ -400,12 +400,12 @@ if command -v jq >/dev/null 2>&1; then
 elif command -v python3 >/dev/null 2>&1; then
   ln -sf "$(command -v python3)" "$EMPTY_DIG_BIN/python3"
 fi
-tl_out=$(PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" plan colab example.com 2>&1) || fail "O5b tokenless plan"
-PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" create skill-colab >/dev/null 2>&1 || fail "O5b tokenless create"
-PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" route skill-colab >/dev/null 2>&1 || fail "O5b tokenless route"
-td_out=$(PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" teardown skill-colab --yes 2>&1) || fail "O5b tokenless teardown"
+tl_out=$(cd "$TMP_ROOT" && PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" plan colab example.com 2>&1) || fail "O5b tokenless plan"
+(cd "$TMP_ROOT" && PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" create skill-colab >/dev/null 2>&1) || fail "O5b tokenless create"
+(cd "$TMP_ROOT" && PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" route skill-colab >/dev/null 2>&1) || fail "O5b tokenless route"
+td_out=$(cd "$TMP_ROOT" && PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/tunnel.sh" teardown skill-colab --yes 2>&1) || fail "O5b tokenless teardown"
 [ ! -d "$FAKE_HOME/.cloudflared/skill/skill-colab" ] || fail "O5b tokenless teardown did not remove dir"
-printf '%s' "$td_out" | grep -qi "Dashboard" || fail "O5b expected manual Dashboard cleanup reminder"
+printf '%s' "$td_out" | grep -q "gc --zone" || fail "O5b expected gc --zone cleanup instructions"
 pass "O5b tokenless/cf-less lifecycle + graceful teardown"
 
 # gc with null tunnel list and non-skill tunnel protection
@@ -464,6 +464,50 @@ sh "$SCRIPTS_DIR/tunnel.sh" config skill-pg --url "https://127.0.0.1:8443" --no-
 grep -q "noTLSVerify: true" "$FAKE_HOME/.cloudflared/skill/skill-pg/config.yml" || fail "O7 missing noTLSVerify: true"
 sh "$SCRIPTS_DIR/tunnel.sh" teardown skill-pg --yes >/dev/null 2>&1 || fail "O7 teardown"
 pass "O7 multi-protocol ingress config + --no-tls-verify"
+
+echo "=== O8: find_cf (./node_modules/.bin/cf), dns.sh orphans, gc --zone ==="
+PROJ_DIR="$TMP_ROOT/proj"
+mkdir -p "$PROJ_DIR/node_modules/.bin"
+cp "$STUB_BIN/cf" "$PROJ_DIR/node_modules/.bin/cf"
+chmod +x "$PROJ_DIR/node_modules/.bin/cf"
+echo '[]' >"$STATE_DIR/cf_records_list"
+
+out_local_cf=$(cd "$PROJ_DIR" && PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/preflight.sh" 2>&1) || fail "O8a preflight with local ./node_modules/.bin/cf"
+printf '%s' "$out_local_cf" | grep -q "tool_cf: present (./node_modules/.bin/cf)" || fail "O8a expected ./node_modules/.bin/cf in preflight"
+(cd "$PROJ_DIR" && PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/dns.sh" lookup free.example.com example.com >/dev/null) || fail "O8a dns lookup via ./node_modules/.bin/cf"
+pass "O8a find_cf detects ./node_modules/.bin/cf"
+
+# O8b: dns.sh orphans
+echo '[{"id":"active-tid","name":"active-tun"}]' >"$STATE_DIR/tunnel_list_json"
+cat <<'EOF' >"$STATE_DIR/cf_records_list"
+[
+  {"id":"rec-active","type":"CNAME","name":"live.example.com","content":"active-tid.cfargotunnel.com"},
+  {"id":"rec-orphan","type":"CNAME","name":"colabapp.example.com","content":"dead-tid-999.cfargotunnel.com"},
+  {"id":"rec-ext","type":"CNAME","name":"www.example.com","content":"cdn.other.net"}
+]
+EOF
+orphans_out=$(sh "$SCRIPTS_DIR/dns.sh" orphans example.com) || fail "O8b dns.sh orphans"
+printf '%s' "$orphans_out" | grep -q '"rec-orphan"' || fail "O8b expected rec-orphan"
+if printf '%s' "$orphans_out" | grep -q 'rec-active\|rec-ext'; then
+  fail "O8b included non-orphan record"
+fi
+
+set +e
+PATH="$EMPTY_DIG_BIN:/usr/bin:/bin" CLOUDFLARE_API_TOKEN="" sh "$SCRIPTS_DIR/dns.sh" orphans example.com >/dev/null 2>&1
+rc_orph4=$?
+set -e
+[ "$rc_orph4" -eq 4 ] || fail "O8b expected exit 4 without cf/token, got $rc_orph4"
+pass "O8b dns.sh orphans + exit 4 without cf/token"
+
+# O8c: tunnel.sh gc --zone ... --delete --yes
+echo '[{"id":"rec-orphan","type":"CNAME","name":"colabapp.example.com","content":"dead-tid-999.cfargotunnel.com"}]' >"$STATE_DIR/cf_records_list"
+echo '{"id":"rec-orphan","type":"CNAME","name":"colabapp.example.com","content":"dead-tid-999.cfargotunnel.com"}' >"$STATE_DIR/cf_record_get"
+: >"$STATE_DIR/cf_deleted_records"
+gc_dry=$(sh "$SCRIPTS_DIR/tunnel.sh" gc --zone example.com) || fail "O8c gc --zone dry-run"
+printf '%s' "$gc_dry" | grep -q "gc orphan_cname: colabapp.example.com" || fail "O8c expected orphan_cname in dry-run"
+sh "$SCRIPTS_DIR/tunnel.sh" gc --zone example.com --delete --yes >/dev/null || fail "O8c gc --zone --delete --yes"
+grep -q "rec-orphan" "$STATE_DIR/cf_deleted_records" || fail "O8c expected rec-orphan to be deleted"
+pass "O8c tunnel.sh gc --zone dry-run and --delete --yes"
 
 echo "=== SUMMARY: $PASS_COUNT passed, $FAIL_COUNT failed ==="
 [ "$FAIL_COUNT" -eq 0 ]

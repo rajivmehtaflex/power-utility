@@ -53,7 +53,7 @@ Manage named Cloudflare Tunnels (`skill-<label>`) safely from preflight through 
 
 Run all commands from the skill root directory (`scripts/...`, `references/...`, `assets/...`).
 
-- **Step 0 — Preflight**: Run `sh scripts/preflight.sh` (or `sh scripts/preflight.sh --connector` on remote/ephemeral hosts; see `references/remote-hosts.md`). `cf` CLI and `CLOUDFLARE_API_TOKEN` are **optional** (only needed for Worker-route API checks and automated CNAME deletion on teardown): on remote/Colab machines without them, do **not** block or ask for `CLOUDFLARE_API_TOKEN` / `cf` install — proceed with `dig`/DoH DNS checks and `cloudflared tunnel login` (browserless URL). (If `cf` is ever installed manually, the npm package is `cf`, not `@cloudflare/cli`.)
+- **Step 0 — Preflight**: Run `sh scripts/preflight.sh` (or `sh scripts/preflight.sh --connector` on remote/ephemeral hosts; see `references/remote-hosts.md`). `cf` CLI (found on `PATH` or `./node_modules/.bin/cf`) and `CLOUDFLARE_API_TOKEN` are **optional** (only needed for Worker-route API checks and automated CNAME deletion on teardown): on remote/Colab machines without them, do **not** block or ask for `CLOUDFLARE_API_TOKEN` / `cf` install — proceed with `dig`/DoH DNS checks and `cloudflared tunnel login` (browserless URL). (If `cf` is ever installed manually, the npm package is `cf`, not `@cloudflare/cli`.)
 - **Step 1 — Parameters & Origin Check**: Collect `label`, `zone`, and `service`. If serving a static directory, verify no `.env` or secret files exist in it before proceeding. Confirm explicitly if `service` is non-HTTP (`tcp://`, `ssh://`, `rdp://`, `smb://`) without Access.
 - **Step 2 — DNS & Route Collision Check**: Run `sh scripts/dns.sh lookup <fqdn> <zone>` (uses `cf`, `CLOUDFLARE_API_TOKEN`, or `dig`/DoH fallback) and `sh scripts/dns.sh routes <zone> <fqdn>` (skips with `[]` if no token). If any record or Worker route exists, stop and ask the user to pick another `<label>`.
 - **Step 3 — Plan & Confirm**: Run `sh scripts/tunnel.sh plan <label> <zone> [--url <target_url>] [--static-dir <dir>]`. Present the planned tunnel name, FQDN, origin URL, and state path to the user and wait for explicit confirmation.
@@ -68,7 +68,7 @@ Run all commands from the skill root directory (`scripts/...`, `references/...`,
 - **Status**: `sh scripts/tunnel.sh status [<name>]` — inspect running PID, state, and `steps_done`.
 - **Stop**: `sh scripts/tunnel.sh stop <name>` — write `stop` sentinel and terminate only the recorded PID.
 - **Teardown**: `sh scripts/tunnel.sh teardown <name> --yes` — idempotent reverse undo of `steps_done`, ownership-checked DNS CNAME deletion, tunnel deletion, and state cleanup.
-- **Garbage Collect**: `sh scripts/tunnel.sh gc [--delete --yes]` — list or clean up orphaned `skill-`-prefixed tunnels.
+- **Garbage Collect**: `sh scripts/tunnel.sh gc [--zone <zone>] [--delete --yes]` — list or clean up orphaned `skill-`-prefixed tunnels, and (with `--zone`) sweep dangling `*.cfargotunnel.com` CNAMEs left behind by tokenless remote/Colab teardowns.
 
 ## Portability Note
 

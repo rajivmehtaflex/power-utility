@@ -8,12 +8,13 @@
 #   sh dns.sh lookup <fqdn> <zone>
 #   sh dns.sh delete <record-id> <tunnel-id> <zone>
 #   sh dns.sh routes <zone> <fqdn>
+#   sh dns.sh orphans <zone>
 #
 # Exit codes:
 #   0  success
 #   1  usage / general error / API failure
 #   3  delete refused (record not found or not a CNAME to <tunnel-id>.cfargotunnel.com)
-#   4  delete unavailable (neither cf CLI nor CLOUDFLARE_API_TOKEN is set; delete CNAME in Dashboard)
+#   4  DNS write/list unavailable (neither cf CLI nor CLOUDFLARE_API_TOKEN is set)
 
 set -eu
 
@@ -24,7 +25,18 @@ usage() {
   echo "  $0 lookup <fqdn> <zone>" >&2
   echo "  $0 delete <record-id> <tunnel-id> <zone>" >&2
   echo "  $0 routes <zone> <fqdn>" >&2
+  echo "  $0 orphans <zone>" >&2
   exit 1
+}
+
+find_cf() {
+  if command -v cf >/dev/null 2>&1; then
+    command -v cf
+  elif [ -x "./node_modules/.bin/cf" ]; then
+    printf '%s\n' "./node_modules/.bin/cf"
+  else
+    return 1
+  fi
 }
 
 require_json_tool() {
@@ -97,8 +109,8 @@ cmd_lookup() {
   fqdn="$1"
   zone="$2"
 
-  if command -v cf >/dev/null 2>&1; then
-    if out=$(cf dns records list -q --zone "$zone" --name "$fqdn" --per-page 100 2>/dev/null); then
+  if CF_BIN=$(find_cf 2>/dev/null); then
+    if out=$("$CF_BIN" dns records list -q --zone "$zone" --name "$fqdn" --per-page 100 2>/dev/null); then
       if [ -n "$out" ]; then
         normalize_records_array "$out"
         return 0
@@ -165,8 +177,9 @@ cmd_delete() {
 
   record_json=""
   use_cf=0
-  if command -v cf >/dev/null 2>&1; then
-    if record_json=$(cf dns records get -q --zone "$zone" "$record_id" 2>/dev/null) && [ -n "$record_json" ]; then
+  CF_BIN=$(find_cf 2>/dev/null || true)
+  if [ -n "$CF_BIN" ]; then
+    if record_json=$("$CF_BIN" dns records get -q --zone "$zone" "$record_id" 2>/dev/null) && [ -n "$record_json" ]; then
       use_cf=1
     fi
   fi
@@ -194,7 +207,7 @@ cmd_delete() {
   fi
 
   if [ "$use_cf" -eq 1 ]; then
-    cf dns records delete -q -f --zone "$zone" "$record_id" >/dev/null 2>&1 || {
+    "$CF_BIN" dns records delete -q -f --zone "$zone" "$record_id" >/dev/null 2>&1 || {
       echo "Error: cf dns records delete failed for $record_id" >&2
       exit 1
     }
@@ -230,6 +243,67 @@ cmd_routes() {
   fi
 }
 
+cmd_orphans() {
+  [ $# -eq 1 ] || usage
+  zone="$1"
+
+  CF_BIN=$(find_cf 2>/dev/null || true)
+  records_json=""
+  if [ -n "$CF_BIN" ]; then
+    if out=$("$CF_BIN" dns records list -q --zone "$zone" --per-page 100 2>/dev/null); then
+      if [ -n "$out" ]; then
+        records_json=$(normalize_records_array "$out")
+      fi
+    fi
+  fi
+
+  if [ -z "$records_json" ]; then
+    if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+      echo "Note: neither cf CLI nor CLOUDFLARE_API_TOKEN is available; cannot list zone DNS records for orphan detection." >&2
+      exit 4
+    fi
+    zid=$(resolve_zone_id "$zone") || exit 1
+    resp=$(rest_get "/zones/${zid}/dns_records?type=CNAME&per_page=100") || exit 1
+    records_json=$(normalize_records_array "$resp")
+  fi
+
+  tunnels_json=$(cloudflared tunnel list -o json 2>/dev/null || echo "null")
+  if [ "$tunnels_json" = "null" ] || [ -z "$tunnels_json" ]; then
+    tunnels_json="[]"
+  fi
+
+  jtool=$(require_json_tool)
+  if [ "$jtool" = "jq" ]; then
+    jq -c -n --argjson recs "$records_json" --argjson tuns "$tunnels_json" '
+      ($tuns | map(.id) | map(ascii_downcase)) as $active |
+      $recs | map(
+        select((.type // "") == "CNAME") |
+        (.content // "" | ascii_downcase | sub("\\.$"; "")) as $c |
+        select($c | endswith(".cfargotunnel.com")) |
+        ($c | sub("\\.cfargotunnel\\.com$"; "")) as $tid |
+        select(($active | index($tid)) == null) |
+        {id: .id, name: .name, content: .content, tunnel_id: $tid}
+      )
+    '
+  else
+    python3 -c '
+import sys, json
+recs = json.loads(sys.argv[1])
+tuns = json.loads(sys.argv[2]) or []
+active = {str(t.get("id","")).lower() for t in tuns if t.get("id")}
+out = []
+for r in recs:
+    if r.get("type") != "CNAME": continue
+    c = (r.get("content") or "").lower().rstrip(".")
+    if not c.endswith(".cfargotunnel.com"): continue
+    tid = c[:-len(".cfargotunnel.com")]
+    if tid not in active:
+        out.append({"id": r.get("id",""), "name": r.get("name",""), "content": r.get("content",""), "tunnel_id": tid})
+print(json.dumps(out))
+' "$records_json" "$tunnels_json"
+  fi
+}
+
 [ $# -ge 1 ] || usage
 sub="$1"
 shift
@@ -238,6 +312,7 @@ case "$sub" in
   lookup) cmd_lookup "$@" ;;
   delete) cmd_delete "$@" ;;
   routes) cmd_routes "$@" ;;
+  orphans) cmd_orphans "$@" ;;
   -h|--help) usage ;;
   *) usage ;;
 esac

@@ -18,7 +18,10 @@ When exposing a service running on a remote VM, container, or ephemeral host, ke
 
 - On remote or Colab machines without `cf` or an API token, do **not** block or ask the user to provide `CLOUDFLARE_API_TOKEN` or install `cf`.
 - Proceed directly: `preflight.sh` reports `dns_backend: dig-or-doh` and `READY`, `dns.sh lookup` falls back to `dig` / Cloudflare DoH, and `cloudflared tunnel login` (which prints a browserless URL to authorize) -> `create` -> `route` -> `config` -> `start` works without any API token.
-- On teardown without `cf` or `CLOUDFLARE_API_TOKEN`, `tunnel.sh teardown` still deletes the tunnel and local `~/.cloudflared/skill/<name>/` state, and prints a reminder to delete the CNAME in the Cloudflare Dashboard.
+- On teardown without `cf` or `CLOUDFLARE_API_TOKEN`, `tunnel.sh teardown` still deletes the tunnel and local `~/.cloudflared/skill/<name>/` state, **leaving the DNS `CNAME` record behind** because `cloudflared` has no DNS-delete command (`cert.pem` can create CNAMEs via `route dns` but cannot delete them).
+- To clean up that leftover `CNAME`, use either skill-native option:
+  1. **From a trusted workstation (recommended):** run `sh scripts/tunnel.sh gc --zone <zone> --delete --yes` (sweeps both orphan `skill-*` tunnels and dangling `*.cfargotunnel.com` CNAMEs whose tunnels were deleted).
+  2. **Directly on the remote/Colab host:** set `CLOUDFLARE_API_TOKEN` (DNS:Edit) or install `cf` (`npm install -g cf && cf auth login`), then run `sh scripts/tunnel.sh gc --zone <zone> --delete --yes`.
 - If `cf` CLI is ever installed manually, the npm package name is `cf` (not `@cloudflare/cli`).
 
 ## Split-Mode Workflow Over SSH

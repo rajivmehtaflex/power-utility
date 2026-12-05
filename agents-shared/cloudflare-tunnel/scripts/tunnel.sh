@@ -16,7 +16,7 @@
 #   sh tunnel.sh install-service <tunnel-name>
 #   sh tunnel.sh uninstall-service <tunnel-name>
 #   sh tunnel.sh teardown <tunnel-name> --yes
-#   sh tunnel.sh gc [--delete --yes]
+#   sh tunnel.sh gc [--zone <zone>] [--delete --yes]
 
 set -eu
 
@@ -32,6 +32,16 @@ usage() {
 die() {
   echo "Error: $*" >&2
   exit 1
+}
+
+find_cf() {
+  if command -v cf >/dev/null 2>&1; then
+    command -v cf
+  elif [ -x "./node_modules/.bin/cf" ]; then
+    printf '%s\n' "./node_modules/.bin/cf"
+  else
+    return 1
+  fi
 }
 
 tunnel_dir() {
@@ -295,7 +305,7 @@ cmd_route() {
   cloudflared tunnel route dns "$name" "$fqdn" >&2
   meta_add_step "$m" "routed"
 
-  if [ -x "$SCRIPT_DIR/dns.sh" ] && { command -v cf >/dev/null 2>&1 || [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; }; then
+  if [ -x "$SCRIPT_DIR/dns.sh" ] && { find_cf >/dev/null 2>&1 || [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; }; then
     recs=$("$SCRIPT_DIR/dns.sh" lookup "$fqdn" "$zone" 2>/dev/null || echo "[]")
     if command -v jq >/dev/null 2>&1; then
       rid=$(printf '%s' "$recs" | jq -r '.[0].id // empty' 2>/dev/null || true)
@@ -649,12 +659,16 @@ cmd_teardown() {
       del_rc=$?
       set -e
       if [ "$del_rc" -eq 4 ]; then
-        echo "Note: automated DNS cleanup unavailable; please delete CNAME ${fqdn} -> ${tid}.cfargotunnel.com in the Cloudflare Dashboard." >&2
+        echo "Note: cloudflared has no DNS-delete command (cert.pem cannot delete DNS records), and neither cf nor CLOUDFLARE_API_TOKEN is set." >&2
+        echo "Leftover CNAME: ${fqdn} -> ${tid}.cfargotunnel.com" >&2
+        echo "To clean it up: (a) run 'sh scripts/tunnel.sh gc --zone ${zone} --delete --yes' from a trusted host with cf/token, or (b) install cf ('npm install -g cf && cf auth login') or set CLOUDFLARE_API_TOKEN and re-run gc." >&2
       elif [ "$del_rc" -ne 0 ]; then
         echo "Warning: ownership-checked DNS delete did not remove $rid (exit $del_rc)" >&2
       fi
-    elif ! command -v cf >/dev/null 2>&1 && [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-      echo "Note: neither cf CLI nor CLOUDFLARE_API_TOKEN is set; please delete CNAME ${fqdn} -> ${tid}.cfargotunnel.com manually in the Cloudflare Dashboard." >&2
+    elif ! find_cf >/dev/null 2>&1 && [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+      echo "Note: cloudflared has no DNS-delete command (cert.pem cannot delete DNS records), and neither cf nor CLOUDFLARE_API_TOKEN is set." >&2
+      echo "Leftover CNAME: ${fqdn} -> ${tid}.cfargotunnel.com" >&2
+      echo "To clean it up: (a) run 'sh scripts/tunnel.sh gc --zone ${zone} --delete --yes' from a trusted host with cf/token, or (b) install cf ('npm install -g cf && cf auth login') or set CLOUDFLARE_API_TOKEN and re-run gc." >&2
     fi
   fi
 
@@ -670,11 +684,13 @@ cmd_teardown() {
 cmd_gc() {
   do_delete=0
   confirmed=0
-  for arg in "$@"; do
-    case "$arg" in
-      --delete) do_delete=1 ;;
-      --yes) confirmed=1 ;;
-      *) echo "Error: unknown option: $arg" >&2; exit 1 ;;
+  gc_zone=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --delete) do_delete=1; shift ;;
+      --yes) confirmed=1; shift ;;
+      --zone) [ $# -ge 2 ] || usage; gc_zone="$2"; shift 2 ;;
+      *) echo "Error: unknown option: $1" >&2; exit 1 ;;
     esac
   done
 
@@ -693,22 +709,54 @@ cmd_gc() {
 
   if [ -z "$names" ]; then
     echo "gc: no skill-prefixed tunnels found"
-    return 0
+  else
+    for tname in $names; do
+      if [ "$do_delete" -eq 1 ]; then
+        if [ -d "$(tunnel_dir "$tname")" ]; then
+          cmd_teardown "$tname" --yes
+        else
+          cloudflared tunnel cleanup "$tname" >/dev/null 2>&1 || true
+          cloudflared tunnel delete -f "$tname" >/dev/null 2>&1 || true
+          echo "gc deleted remote tunnel: $tname"
+        fi
+      else
+        echo "gc candidate: $tname"
+      fi
+    done
   fi
 
-  for tname in $names; do
-    if [ "$do_delete" -eq 1 ]; then
-      if [ -d "$(tunnel_dir "$tname")" ]; then
-        cmd_teardown "$tname" --yes
-      else
-        cloudflared tunnel cleanup "$tname" >/dev/null 2>&1 || true
-        cloudflared tunnel delete -f "$tname" >/dev/null 2>&1 || true
-        echo "gc deleted remote tunnel: $tname"
-      fi
-    else
-      echo "gc candidate: $tname"
+  if [ -n "$gc_zone" ] && [ -x "$SCRIPT_DIR/dns.sh" ]; then
+    set +e
+    orphans=$("$SCRIPT_DIR/dns.sh" orphans "$gc_zone")
+    orc=$?
+    set -e
+    if [ "$orc" -eq 4 ]; then
+      echo "gc: skipping dangling CNAME check for $gc_zone (cf/CLOUDFLARE_API_TOKEN unavailable)" >&2
+      return 0
+    elif [ "$orc" -ne 0 ]; then
+      echo "Warning: dns.sh orphans failed for $gc_zone (exit $orc)" >&2
+      return 0
     fi
-  done
+
+    if command -v jq >/dev/null 2>&1; then
+      rows=$(printf '%s' "$orphans" | jq -r '.[] | [.id, .tunnel_id, .name, .content] | @tsv' 2>/dev/null || true)
+    else
+      rows=$(printf '%s' "$orphans" | python3 -c 'import sys,json; print("\n".join("%s\t%s\t%s\t%s" % (r["id"],r["tunnel_id"],r["name"],r["content"]) for r in json.load(sys.stdin)))' 2>/dev/null || true)
+    fi
+
+    if [ -z "$rows" ]; then
+      echo "gc: no dangling cfargotunnel.com CNAMEs in $gc_zone"
+    else
+      printf '%s\n' "$rows" | while IFS='	' read -r rid rtid rname rcontent; do
+        [ -n "$rid" ] || continue
+        if [ "$do_delete" -eq 1 ]; then
+          "$SCRIPT_DIR/dns.sh" delete "$rid" "$rtid" "$gc_zone"
+        else
+          echo "gc orphan_cname: $rname -> $rcontent (id: $rid)"
+        fi
+      done
+    fi
+  fi
 }
 
 [ $# -ge 1 ] || usage
