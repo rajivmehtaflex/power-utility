@@ -1,7 +1,24 @@
 {
-  "generated": "2026-11-08T14:17:54+00:00",
+  "generated": "2026-12-05T09:34:59+00:00",
   "spec": "https://agentskills.io/specification.md",
   "skills": [
+    {
+      "name": "cloudflare-tunnel",
+      "source": "agents-shared",
+      "source_path": "/Users/rajivmehtapy/.agents/skills/cloudflare-tunnel",
+      "category": null,
+      "dest": "agents-shared/cloudflare-tunnel",
+      "description": "Expose local HTTP or TCP services, dev servers, or static directories to a custom domain over Cloudflare Tunnels with DNS collision checks, isolated per-tunnel configuration, lifecycle management (start, stop, status, teardown, garbage collection), persistent user services, split-mode remote host deployment, and Cloudflare Access verification. Use when the user asks to expose a local port, app, or folder via Cloudflare Tunnel or cloudflared, manage existing skill-managed tunnels, or troubleshoot tunnel connectivity.",
+      "original_fields": {
+        "license": "MIT",
+        "compatibility": "POSIX sh, curl, cloudflared, jq; optional cf CLI or CLOUDFLARE_API_TOKEN, dig, and an interactive question tool (falls back to plain text).",
+        "metadata_author": "rajivmehtapy",
+        "metadata_version": "2.0",
+        "metadata_spec": "agentskills.io"
+      },
+      "spec_compliant": true,
+      "warnings": []
+    },
     {
       "name": "data-to-okf",
       "source": "agents-shared",

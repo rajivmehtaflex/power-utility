@@ -1,0 +1,13 @@
+[Unit]
+Description=Cloudflare Tunnel (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env cloudflared --config %h/.cloudflared/skill/%i/config.yml run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

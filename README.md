@@ -1,6 +1,6 @@
 # Skill Collections — Cross-Agent Mono-Repo
 
-Spec: https://agentskills.io/specification.md · 80 skills · updated 2026-11-08
+Spec: https://agentskills.io/specification.md · 81 skills · updated 2026-11-08
 
 [![skills.sh](https://skills.sh/b/rajivmehtaflex/power-utility)](https://skills.sh/rajivmehtaflex/power-utility)
 
@@ -14,7 +14,7 @@ The [skills CLI](https://github.com/vercel-labs/skills) auto-detects installed
 agents (Claude Code, Codex, Cursor, Copilot, OpenCode, …) or takes `--agent`:
 
 ```bash
-# Install ALL 80 skills (auto-detect agents, interactive pick)
+# Install ALL 81 skills (auto-detect agents, interactive pick)
 npx skills add rajivmehtaflex/power-utility
 
 # List available skills without installing
@@ -528,6 +528,42 @@ web profile — diagnose why using the skill's verification ladder."
 reaches runtime in a throwaway profile, then update my dev profile — and if
 anything fails, leave it unchanged and tell me how to recover."
 
+### Prompt cookbook: `cloudflare-tunnel`
+
+Install the skill with `npx skills`:
+
+```bash
+# Install into your detected coding agent(s)
+npx skills add rajivmehtaflex/power-utility --skill cloudflare-tunnel
+
+# Or install globally with copied files (CI/containers/all projects)
+npx skills add rajivmehtaflex/power-utility --skill cloudflare-tunnel --global --copy -y
+```
+
+Prerequisites: `cloudflared` (authenticated with `cloudflared tunnel login` on the control host), `curl`, `jq`, and POSIX `sh` (optional `cf` CLI or `CLOUDFLARE_API_TOKEN` for DNS/route collision checks, and `dig`). All skill-managed tunnel state lives isolated under `~/.cloudflared/skill/<name>/` and never modifies `~/.cloudflared/config.yml`.
+
+#### Expose a local HTTP app or dev server
+
+```text
+Use cloudflare-tunnel to expose http://127.0.0.1:8080 at myapp.example.com.
+Run preflight and DNS collision checks first, confirm the plan with me before
+creating anything, then start the tunnel and verify HTTP reachability.
+```
+
+#### Expose a static folder (with secret guard)
+
+```text
+Use cloudflare-tunnel to serve ./dist at preview.example.com. Verify no .env
+or secret files are in the directory, confirm the plan, and verify it loads.
+```
+
+#### Check status, stop, or tear down cleanly
+
+```text
+Check the status of all skill-managed Cloudflare Tunnels, then tear down
+skill-myapp cleanly (removing its DNS CNAME, tunnel, and local state).
+```
+
 ### Re-sync from live sources (maintainer)
 
 
@@ -550,6 +586,7 @@ are never modified — only these copies are normalized.
 | `hf-model-evaluator` | repo-owned | mlops | yes | Evaluate any Hugging Face model or collection against local hardware (RAM, VRAM, Disk) and Colibri/GGUF engines. |
 | `rust-to-python-bridge` | repo-owned | software-development | yes | Assess feasibility, preflight the build environment read-only, then implement Python-callable Rust (FFI) bridges behind a user-approved scope. |
 | `zcode-dsh-plugin-creator` | repo-owned | software-development | yes | Create, build, install, and verify DeepSeek Harness (DSH) plugins — slash commands, model tools, skills, agent presets, and action cards — with an intake interview and an isolated end-to-end verification ladder. |
+| `cloudflare-tunnel` | agents-shared | — | yes | Expose local HTTP or TCP services, dev servers, or static directories to a custom domain over Cloudflare Tunnels with DNS collision checks, isolated per-tunnel configuration, lifecycle management (start, stop, status, teardown, garbage collection), persistent user services, split-mode remote host deployment, and Cloudflare Access verification. |
 | `data-to-okf` | agents-shared | — | yes | Converts any local folder of mixed documents (docx, pdf, xlsx, duckdb, csv, imag |
 | `release-notes` | agents-shared | — | yes | >- |
 | `gemini-api-cli` | dev-workspace | — | yes | Drive the Google Gemini API from a shell: text, image, TTS, music, video, file/YouTube analysis, SRT transcripts, and background managed agents. |
