@@ -193,6 +193,31 @@ video:
 npx skills add rajivmehtaflex/power-utility --skill explainify
 ```
 
+The `get-remote-ui` skill provisions, attaches, and tears down a remote X11 GUI
+session (Google Chrome, an Electron app, or any Linux GUI binary) on Modal,
+RunPod, GitHub Codespaces, or Google Colab, streamed to macOS over **Xpra →
+OpenSSH → Cloudflare Access/Tunnel** with an isolated `sshd` and split-mode
+tunnel credentials:
+
+```bash
+npx skills add rajivmehtaflex/power-utility --skill get-remote-ui
+uv run --project tools/skill-validation skills-ref validate repo-owned/get-remote-ui
+```
+
+Example prompts for `get-remote-ui`:
+
+```text
+Set up Chrome on my Modal session `modal-head` so I can browse localhost:7860 there.
+```
+
+```text
+Give me a remote browser on Colab with microphone support.
+```
+
+```text
+Tear down the Colab remote UI and tell me what's still running.
+```
+
 Generated collections must be built in a separate staging directory and then
 imported. The import updates only `agents-shared/`, `dev-workspace/`, and
 `profile/`; it preserves `repo-owned/`, `docs/`, and repository metadata:
