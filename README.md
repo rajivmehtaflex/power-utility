@@ -185,6 +185,28 @@ The `convert-to-artefacts` skill guides games, 3D assets, interfaces, animation 
 npx skills add rajivmehtaflex/power-utility --skill convert-to-artefacts
 ```
 
+After installation, invoke the skill in Codex with a brief describing the result
+you want. For example
+
+```text
+$convert-to-artefacts
+
+Build an interactive 3D product viewer for the browser using my product GLB.
+The build host is a Linux VM. Ask me about any missing requirements, inspect
+the available tools, and propose the smallest suitable stack. Ask before
+installing missing dependencies. Verify that the model loads and can be rotated.
+```
+
+For a specification-only animation project, try
+
+```text
+$convert-to-artefacts
+
+Plan a 15-second cinematic product animation. Help me define the shots and
+delivery format, then recommend the tools and checks needed on my Linux VM.
+Provide the specification only.
+```
+
 The `explainify` skill turns a topic, URL, pasted text, or UTF-8 `.md`/`.txt`
 file into an accurate, audience-appropriate explanation in two v0.1 formats:
 STE-inspired simplified English (approximate, not validated for ASD-STE100
