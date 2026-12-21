@@ -1,0 +1,4 @@
+interface:
+  display_name: "Convert to Artefacts"
+  short_description: "Choose a stack, verify tools and build visual projects"
+  default_prompt: "Use $convert-to-artefacts to clarify my visual project, select a stack, check the build host, install authorized dependencies and verify the result."

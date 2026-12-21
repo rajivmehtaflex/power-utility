@@ -298,17 +298,19 @@ class CatalogConsistencyTests(unittest.TestCase):
 
     def test_root_readme_advertised_counts(self):
         readme = (REPO / "README.md").read_text()
-        self.assertIn("· 80 skills", readme)
-        self.assertIn("Install ALL 80 skills", readme)
+        count = len(json.loads((REPO / "MANIFEST.json").read_text())["skills"])
+        self.assertIn(f"· {count} skills", readme)
+        self.assertIn(f"Install ALL {count} skills", readme)
 
     def test_validation_report_addendum(self):
         report = (REPO / "VALIDATION_REPORT.md").read_text()
         self.assertIn("## 2026-11-08 addendum — zcode-dsh-plugin-creator", report)
-        self.assertIn("Total: 80 skills; 80 spec-compliant; 0 failed", report)
+        count = len(json.loads((REPO / "MANIFEST.json").read_text())["skills"])
+        self.assertIn(f"Total: {count} skills; {count} spec-compliant; 0 failed", report)
 
-    def test_validation_report_preserves_historical_totals(self):
+    def test_validation_report_preserves_historical_addenda(self):
         report = (REPO / "VALIDATION_REPORT.md").read_text()
-        self.assertIn("Total: 79 skills", report)
+        self.assertIn("addendum — hf-model-evaluator", report)
 
 
 class PortabilityTests(unittest.TestCase):

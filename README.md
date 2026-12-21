@@ -1,6 +1,6 @@
 # Skill Collections — Cross-Agent Mono-Repo
 
-Spec: https://agentskills.io/specification.md · 81 skills · updated 2026-11-08
+Spec: https://agentskills.io/specification.md · 83 skills · updated 2026-11-08
 
 [![skills.sh](https://skills.sh/b/rajivmehtaflex/power-utility)](https://skills.sh/rajivmehtaflex/power-utility)
 
@@ -14,7 +14,7 @@ The [skills CLI](https://github.com/vercel-labs/skills) auto-detects installed
 agents (Claude Code, Codex, Cursor, Copilot, OpenCode, …) or takes `--agent`:
 
 ```bash
-# Install ALL 81 skills (auto-detect agents, interactive pick)
+# Install ALL 83 skills (auto-detect agents, interactive pick)
 npx skills add rajivmehtaflex/power-utility
 
 # List available skills without installing
@@ -177,6 +177,12 @@ runtimes, generating tailored `hf download` and execution commands.
 ```bash
 npx skills add rajivmehtaflex/power-utility --skill hf-model-evaluator
 python repo-owned/hf-model-evaluator/scripts/check_hf_model.py --check-env
+```
+
+The `convert-to-artefacts` skill guides games, 3D assets, interfaces, animation and video from a brief through specification, stack selection, Linux VM preflight, authorized dependency setup and verification. It covers headless Blender, Three.js and other tools when the requested outcome needs them.
+
+```bash
+npx skills add rajivmehtaflex/power-utility --skill convert-to-artefacts
 ```
 
 The `explainify` skill turns a topic, URL, pasted text, or UTF-8 `.md`/`.txt`
@@ -605,8 +611,10 @@ are never modified — only these copies are normalized.
 
 | Name | Group | Category | Spec-compliant | Description |
 |---|---|---|---|---|
+| `convert-to-artefacts` | repo-owned | creative | yes | Specify and verify games, 3D, UI, animation and video, with prompt-driven stack selection and Linux environment provisioning. |
 | `explainify` | repo-owned | creative | yes | Turn a topic, URL, pasted text, or markdown file into STE-inspired simplified English or a verified silent explainer video. |
 | `unsloth-workflows` | repo-owned | mlops | yes | Explain, prepare, and execute Unsloth workflows on Linux/NVIDIA machines. |
+| `get-remote-ui` | repo-owned | devops | yes | Stream and manage remote Linux GUI sessions from macOS. |
 | `hf-generative-model-converter` | repo-owned | mlops | yes | Convert pinned Hugging Face models to GGUF, ONNX, or LiteRT-LM, validate by real inference (CPU/CUDA), and publish verified packages with a SHA-256 manifest. |
 | `hf-model-evaluator` | repo-owned | mlops | yes | Evaluate any Hugging Face model or collection against local hardware (RAM, VRAM, Disk) and Colibri/GGUF engines. |
 | `rust-to-python-bridge` | repo-owned | software-development | yes | Assess feasibility, preflight the build environment read-only, then implement Python-callable Rust (FFI) bridges behind a user-approved scope. |

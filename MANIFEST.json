@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-05T09:34:59+00:00",
+  "generated": "2026-12-21T13:56:19+00:00",
   "spec": "https://agentskills.io/specification.md",
   "skills": [
     {
@@ -1227,6 +1227,17 @@
       "warnings": []
     },
     {
+      "name": "convert-to-artefacts",
+      "source": "repo-owned",
+      "source_path": "repo-owned/convert-to-artefacts",
+      "category": "creative",
+      "dest": "repo-owned/convert-to-artefacts",
+      "description": "Turn an idea, brief, reference or existing design into a specified, prototyped and verified game, 3D asset or world, user interface, animation or video. Use for new visual projects or substantial visual features, including specification-only requests. Choose a stack from the brief, inspect Linux VM capabilities and install authorized dependencies for these projects. Ask for missing requirements before building. Skip routine file conversions and unrelated code maintenance.",
+      "original_fields": {},
+      "spec_compliant": true,
+      "warnings": []
+    },
+    {
       "name": "explainify",
       "source": "repo-owned",
       "source_path": "repo-owned/explainify",
@@ -1238,6 +1249,23 @@
         "compatibility": "Requires an agent with file access. Video requires command execution, uv, Python 3.11+, ffmpeg, ffprobe, and image inspection for full verification. URL inputs require web retrieval. First video setup may require network access.",
         "metadata_author": "rajivmehtapy",
         "metadata_version": "0.2.1"
+      },
+      "spec_compliant": true,
+      "warnings": []
+    },
+    {
+      "name": "get-remote-ui",
+      "source": "repo-owned",
+      "source_path": "repo-owned/get-remote-ui",
+      "category": "devops",
+      "dest": "repo-owned/get-remote-ui",
+      "description": "Provision, attach, and tear down a remote X11 GUI session (Chrome, Electron, or any Linux binary) on Modal, RunPod, GitHub Codespaces, or Google Colab, streamed to macOS over Xpra -> OpenSSH -> Cloudflare Access/Tunnel. Use when the user wants a remote browser or GUI app on a headless GPU or CPU runtime, needs to open a runtime's localhost web app in a real browser, or asks for remote UI, remote desktop, or Xpra on those providers.",
+      "original_fields": {
+        "license": "MIT",
+        "compatibility": "macOS client (OpenSSH, cloudflared, Xpra 7.x in /Applications/Xpra.app; cf CLI or CLOUDFLARE_API_TOKEN for CNAME teardown) + remote Debian/Ubuntu host (bash, curl, apt-get) reachable through an admin SSH alias",
+        "metadata_author": "rajivmehtapy",
+        "metadata_version": "1.0",
+        "metadata_spec": "agentskills.io"
       },
       "spec_compliant": true,
       "warnings": []
