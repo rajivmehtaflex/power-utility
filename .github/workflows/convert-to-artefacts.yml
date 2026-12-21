@@ -1,0 +1,40 @@
+name: convert-to-artefacts
+
+on:
+  push:
+    paths:
+      - "repo-owned/convert-to-artefacts/**"
+      - "tests/test_convert_to_artefacts_package.py"
+      - "tools/skill-validation/**"
+      - ".github/workflows/convert-to-artefacts.yml"
+      - "MANIFEST.json"
+      - "README.md"
+  pull_request:
+    paths:
+      - "repo-owned/convert-to-artefacts/**"
+      - "tests/test_convert_to_artefacts_package.py"
+      - "tools/skill-validation/**"
+      - ".github/workflows/convert-to-artefacts.yml"
+      - "MANIFEST.json"
+      - "README.md"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "0.11.18"
+          enable-cache: false
+      - name: Validate skill package
+        run: uv run --project tools/skill-validation --locked skills-ref validate repo-owned/convert-to-artefacts
+      - name: Run portable package checks
+        run: python -m unittest discover -s tests -p 'test_convert_to_artefacts_package.py' -v

@@ -247,7 +247,6 @@ class CatalogConsistencyTests(unittest.TestCase):
         manifest = json.loads((REPO / "MANIFEST.json").read_text())
         tree_count = len(list(REPO.rglob("SKILL.md")))
         self.assertEqual(len(manifest["skills"]), tree_count)
-        self.assertEqual(tree_count, 75)
 
     def test_root_readme_index_row(self):
         readme = (REPO / "README.md").read_text()
@@ -261,18 +260,20 @@ class CatalogConsistencyTests(unittest.TestCase):
 
     def test_root_readme_advertised_counts(self):
         readme = (REPO / "README.md").read_text()
-        self.assertIn("· 75 skills", readme)
-        self.assertIn("Install ALL 75 skills", readme)
+        count = len(json.loads((REPO / "MANIFEST.json").read_text())["skills"])
+        self.assertIn(f"· {count} skills", readme)
+        self.assertIn(f"Install ALL {count} skills", readme)
 
     def test_validation_report_addendum(self):
         report = (REPO / "VALIDATION_REPORT.md").read_text()
         self.assertIn("## 2026-10-02 addendum — explainify", report)
-        self.assertIn("Total: 75 skills; 75 spec-compliant; 0 failed", report)
+        count = len(json.loads((REPO / "MANIFEST.json").read_text())["skills"])
+        self.assertIn(f"Total: {count} skills; {count} spec-compliant; 0 failed", report)
 
-    def test_validation_report_preserves_historical_totals(self):
+    def test_validation_report_preserves_historical_addenda(self):
         report = (REPO / "VALIDATION_REPORT.md").read_text()
-        self.assertIn("Total: 73 skills", report)
-        self.assertIn("Total: 74 skills", report)
+        self.assertIn("addendum — hf-generative-model-converter", report)
+        self.assertIn("addendum — explainify", report)
 
 
 class PortabilityTests(unittest.TestCase):

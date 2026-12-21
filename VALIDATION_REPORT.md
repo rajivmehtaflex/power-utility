@@ -184,3 +184,9 @@ status and removal cleared both rows and the dependency. This fixture used
 absolute paths to installed zod and Schemastery plus TypeScript suppressions;
 it does not qualify portable packaging or strict type fidelity. Preset
 carrier diagnostics still require investigation for each generated plugin.
+
+## Addendum — convert-to-artefacts
+
+Repo-owned package added with prompt-driven stack selection and Linux preflight, authorized provisioning and functional smoke checks. Catalog total is 83 skills. The existing get-remote-ui package was also added to the catalog after official validation. The official validator and four focused package tests passed for convert-to-artefacts.
+
+Total: 83 skills; 83 spec-compliant; 0 failed (catalog status, with prior validation retained for existing entries).
